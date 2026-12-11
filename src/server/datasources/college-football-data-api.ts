@@ -40,6 +40,18 @@ export interface CFBDTeam {
   logos: string[];
 }
 
+export interface CFBDLine {
+  provider: string;
+  // From the home team's side: negative means the home team is favored.
+  spread?: number | null;
+  formattedSpread?: string | null;
+}
+
+export interface CFBDGameLines {
+  id: number;
+  lines: CFBDLine[];
+}
+
 interface RequestOptions {
   [key: string]: string | number;
 }
@@ -114,6 +126,13 @@ export class CFBDataSource {
     return this.gamesMedia(season, {
       seasonType: "postseason",
       classification: "fbs",
+    });
+  }
+
+  postSeasonLines(season: number): Promise<CFBDGameLines[]> {
+    return this.makeRequest<CFBDGameLines[]>("/lines", {
+      year: season,
+      seasonType: "postseason",
     });
   }
 

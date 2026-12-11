@@ -7,6 +7,7 @@ import {
 import { prisma } from "server/db/client";
 import { currentSeasonYear, seasonDisplayName } from "utils/datetime";
 import { syncTeams } from "./teams";
+import { pickHomeSpread } from "utils/spread";
 
 export const getSeason = async (): Promise<Season> => {
   const year = currentSeasonYear();
@@ -32,6 +33,17 @@ export const syncBowlGames = async () => {
     client.postSeasonGamesMedia(season.year),
     client.bowlTeams(),
   ]);
+  // Spreads are nice to have: a failed lines request mustn't stop the sync.
+  const lines = await client.postSeasonLines(season.year).catch((e) => {
+    console.error("Could not load betting lines", e);
+    return [];
+  });
+  const spreadByGameId = new Map<string, number | null>(
+    (Array.isArray(lines) ? lines : []).map((l) => [
+      l.id.toString(),
+      pickHomeSpread(l.lines),
+    ])
+  );
   const teams = await syncTeams(games, gameTeams);
   console.log("Games", { games });
   console.log("Media", { gamesMedia });
@@ -87,6 +99,7 @@ export const syncBowlGames = async () => {
     homeTeamId: getTeamId(m.homeId),
     awayTeamId: getTeamId(m.awayId),
     tvChannel: m.outlet,
+    homeSpread: spreadByGameId.get(m.id.toString()) ?? null,
   });
 
   const matchupsToCreate = gamesWithMedia
@@ -113,6 +126,9 @@ export const syncBowlGames = async () => {
       homeScore: matchupData.homePoints,
       awayScore: matchupData.awayPoints,
       tvChannel: matchupData.outlet,
+      // Keep the last known line if the book pulls it (e.g. at kickoff).
+      homeSpread:
+        spreadByGameId.get(matchup.apiId) ?? matchup.homeSpread ?? null,
     };
 
     if (
@@ -120,7 +136,8 @@ export const syncBowlGames = async () => {
       matchup.completed !== updateFields.completed ||
       matchup.homeScore !== updateFields.homeScore ||
       matchup.awayScore !== updateFields.awayScore ||
-      matchup.tvChannel !== updateFields.tvChannel
+      matchup.tvChannel !== updateFields.tvChannel ||
+      matchup.homeSpread !== updateFields.homeSpread
     ) {
       upserts.push(
         prisma.footballMatchup.update({

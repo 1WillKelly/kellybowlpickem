@@ -140,6 +140,7 @@ export const entryRouter = router({
             name: g.name,
             startDate: g.startDate,
             tvChannel: g.tvChannel,
+            homeSpread: g.homeSpread,
             homeTeam: g.homeTeam,
             awayTeam: g.awayTeam,
             homePointValue: g.homePointValue,

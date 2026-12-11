@@ -117,6 +117,9 @@ model FootballMatchup {
   homeScore Int?
   awayScore Int?
   tvChannel String?
+  // Betting spread from the home team's side (CFBD lines): -7.5 means the
+  // home team is favored by 7.5. Null until a sportsbook posts a line.
+  homeSpread Float?
 
   // How many points a participant gets for correctly predicting
   homePointValue   Float?

@@ -28,10 +28,29 @@ export const PICKS_DEADLINE_UTC: Record<number, string> = {
  * 2026: PLACEHOLDER, last season's (2025-26) bracket so the bracket can be
  * tested. Replace with the real 2026-27 seeds before the deadline.
  */
-export const DEFAULT_PLAYOFF_SEEDS: Record<
-  number,
-  { seed: number; apiId: string; name: string }[]
-> = {
+type DefaultSeed = { seed: number; apiId: string; name: string };
+
+// The 2026-27 field, announced Sunday Dec 6 2026. apiId = CFBD/ESPN team id.
+export const DEFAULT_PLAYOFF_SEEDS: Record<number, DefaultSeed[]> = {
+  2026: [
+    { seed: 1, apiId: "61", name: "Georgia" },
+    { seed: 2, apiId: "254", name: "Utah" },
+    { seed: 3, apiId: "87", name: "Notre Dame" },
+    { seed: 4, apiId: "154", name: "Wake Forest" },
+    { seed: 5, apiId: "251", name: "Texas" },
+    { seed: 6, apiId: "2633", name: "Tennessee" },
+    { seed: 7, apiId: "2390", name: "Miami" },
+    { seed: 8, apiId: "252", name: "BYU" },
+    { seed: 9, apiId: "84", name: "Indiana" },
+    { seed: 10, apiId: "2641", name: "Texas Tech" },
+    { seed: 11, apiId: "2294", name: "Iowa" },
+    { seed: 12, apiId: "68", name: "Boise State" },
+  ],
+};
+
+// Stand-in seeds that went live before the real field was entered (last
+// season's bracket). A season still on these gets the real seeds above.
+export const PLACEHOLDER_PLAYOFF_SEEDS: Record<number, DefaultSeed[]> = {
   2026: [
     { seed: 1, apiId: "84", name: "Indiana" },
     { seed: 2, apiId: "194", name: "Ohio State" },

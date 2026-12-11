@@ -10,6 +10,7 @@ import TeamLogo from "components/TeamLogo";
 import { formatDeadlinePT, formatTime } from "components/date-time";
 import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
 import { trpc, type RouterOutputs } from "utils/trpc";
+import { formatTeamSpread } from "utils/spread";
 import {
   BRACKET,
   BRACKET_ROUNDS,
@@ -152,12 +153,13 @@ const EmailStep: React.FC<{
 const TeamButton: React.FC<{
   team: EntryGame["homeTeam"];
   points: number | null;
+  spread: string | null;
   selected: boolean;
   locked: boolean;
   result?: "won" | "lost";
   score?: number | null;
   onPick: () => void;
-}> = ({ team, points, selected, locked, result, score, onPick }) => (
+}> = ({ team, points, spread, selected, locked, result, score, onPick }) => (
   <button
     type="button"
     disabled={locked}
@@ -184,6 +186,7 @@ const TeamButton: React.FC<{
         }`}
       >
         {points ?? "?"} pts
+        {spread && <span className="font-normal text-muted"> · {spread}</span>}
       </span>
     </span>
     {score !== undefined && score !== null && (
@@ -266,22 +269,32 @@ const GameCard: React.FC<{
             team: game.awayTeam,
             points: game.awayPointValue,
             score: game.awayScore,
+            // Positive means the away team is favored.
+            favoredBy: game.homeSpread === null ? null : game.homeSpread,
+            spread: formatTeamSpread(game.homeSpread, false),
           },
           {
             team: game.homeTeam,
             points: game.homePointValue,
             score: game.homeScore,
+            favoredBy: game.homeSpread === null ? null : -game.homeSpread,
+            spread: formatTeamSpread(game.homeSpread, true),
           },
         ]
-          // Favorite (worth fewer points) on the left
+          // Favorite on the left: by the spread, else by fewer points
           .sort((a, b) =>
-            a.points !== null && b.points !== null ? a.points - b.points : 0
+            a.favoredBy !== null && b.favoredBy !== null
+              ? b.favoredBy - a.favoredBy
+              : a.points !== null && b.points !== null
+              ? a.points - b.points
+              : 0
           )
-          .map(({ team, points, score }) => (
+          .map(({ team, points, score, spread }) => (
             <TeamButton
               key={team.id}
               team={team}
               points={points}
+              spread={spread}
               selected={pickedTeamId === team.id}
               locked={game.locked}
               result={resultFor(team.id)}

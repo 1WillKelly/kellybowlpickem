@@ -1,6 +1,7 @@
 import { router, publicProcedure } from "../trpc";
 import { getSeason } from "server/sync/season";
 import { z } from "zod";
+import { type Prisma } from "@prisma/client";
 import { getPicksDeadline } from "server/picks-deadline";
 import { playoffRound } from "utils/playoff";
 import { BRACKET_SLOTS } from "utils/bracket";
@@ -32,15 +33,27 @@ export const participantsRouter = router({
     )
     .query(async ({ input, ctx }) => {
       const season = await getSeason();
-      const whereClause = input.participantIds
-        ? {
-            where: {
-              id: {
-                in: input.participantIds,
+      // A named list (a standings group) shows everyone on it. The main
+      // standings show only people playing this season: anyone with a pick
+      // in it, so past seasons' players don't clutter the list.
+      const whereClause: { where: Prisma.ParticipantWhereInput } =
+        input.participantIds
+          ? {
+              where: {
+                id: {
+                  in: input.participantIds,
+                },
               },
-            },
-          }
-        : undefined;
+            }
+          : {
+              where: {
+                OR: [
+                  { picks: { some: { matchup: { seasonId: season.id } } } },
+                  { bracketPicks: { some: { seasonId: season.id } } },
+                  { championshipPick: { some: { seasonId: season.id } } },
+                ],
+              },
+            };
 
       const upcomingGames = await ctx.prisma.footballMatchup.findMany({
         where: {
