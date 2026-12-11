@@ -202,10 +202,9 @@ const TeamButton: React.FC<{
   </button>
 );
 
-const SaveBadge: React.FC<{ state?: SaveState; locked: boolean }> = ({
-  state,
-  locked,
-}) => {
+// No "Locked" label: once the deadline passes every pick is locked, so
+// saying it on each card is just noise.
+const SaveBadge: React.FC<{ state?: SaveState }> = ({ state }) => {
   if (state === "saving") {
     return <span className="text-xs text-muted/70">Saving...</span>;
   }
@@ -214,9 +213,6 @@ const SaveBadge: React.FC<{ state?: SaveState; locked: boolean }> = ({
   }
   if (state === "error") {
     return <span className="text-xs text-incorrect">Not saved</span>;
-  }
-  if (locked) {
-    return <span className="text-xs text-muted/70">🔒 Locked</span>;
   }
   return null;
 };
@@ -272,7 +268,7 @@ const GameCard: React.FC<{
           ) : !pickedTeamId && !game.locked && !saveState ? (
             <span className="text-xs font-medium text-brand">Needs pick</span>
           ) : showScores && !saveState ? null : (
-            <SaveBadge state={saveState} locked={game.locked} />
+            <SaveBadge state={saveState} />
           )}
         </div>
       </div>
@@ -404,7 +400,7 @@ const BracketSlotCard: React.FC<{
         {!picked && !bracket.locked && !waitingOn && !saveState ? (
           <span className="text-xs font-medium text-brand">Needs pick</span>
         ) : (
-          <SaveBadge state={saveState} locked={bracket.locked} />
+          <SaveBadge state={saveState} />
         )}
       </div>
       <div className="flex flex-col gap-1.5">
@@ -459,11 +455,9 @@ const BracketSection: React.FC<{
     <section id="bracket" className="mt-8 scroll-mt-28">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">Playoff bracket</h2>
-        {bracket.lockAt && (
+        {bracket.lockAt && !bracket.locked && (
           <span className="text-xs text-muted">
-            {bracket.locked
-              ? "🔒 Locked"
-              : `Locks ${formatDeadlinePT(bracket.lockAt)}`}
+            Locks {formatDeadlinePT(bracket.lockAt)}
           </span>
         )}
       </div>
@@ -476,36 +470,47 @@ const BracketSection: React.FC<{
         </div>
       ) : (
         <>
-          <div className="mt-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-ink">
-            <p className="font-semibold">How the bracket works</p>
-            <ul className="mt-1 list-disc space-y-1 pl-5">
-              <li>
-                Pick the winner of every playoff game <strong>now</strong>, all
-                the way to the champion, just like a March Madness bracket.
-              </li>
-              <li>
-                Later rounds fill in from your own picks. If you change an early
-                pick, any later picks that relied on it are cleared so you can
-                redo them.
-              </li>
-              <li>
-                {bracket.lockAt
-                  ? `Your bracket locks with the rest of your picks, ${formatDeadlinePT(
-                      bracket.lockAt
-                    )}, before any games are played.`
-                  : "Your bracket locks with the rest of your picks at the first kickoff."}{" "}
-                Correct picks earn that game&apos;s points. Your champion is
-                worth {CHAMPIONSHIP_POINT_VALUE}.
-              </li>
-            </ul>
-            {champion && (
-              <p className="mt-2 flex items-center gap-2 border-t border-primary/10 pt-2">
+          {bracket.locked ? (
+            champion && (
+              <p className="mt-2 flex items-center gap-2 text-sm text-ink">
                 <span>Your champion:</span>
                 <TeamLogo team={champion} size={20} />
                 <strong>{champion.name}</strong>
               </p>
-            )}
-          </div>
+            )
+          ) : (
+            <div className="mt-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-ink">
+              <p className="font-semibold">How the bracket works</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li>
+                  Pick the winner of every playoff game <strong>now</strong>,
+                  all the way to the champion, just like a March Madness
+                  bracket.
+                </li>
+                <li>
+                  Later rounds fill in from your own picks. If you change an
+                  early pick, any later picks that relied on it are cleared so
+                  you can redo them.
+                </li>
+                <li>
+                  {bracket.lockAt
+                    ? `Your bracket locks with the rest of your picks, ${formatDeadlinePT(
+                        bracket.lockAt
+                      )}, before any games are played.`
+                    : "Your bracket locks with the rest of your picks at the first kickoff."}{" "}
+                  Correct picks earn that game&apos;s points. Your champion is
+                  worth {CHAMPIONSHIP_POINT_VALUE}.
+                </li>
+              </ul>
+              {champion && (
+                <p className="mt-2 flex items-center gap-2 border-t border-primary/10 pt-2">
+                  <span>Your champion:</span>
+                  <TeamLogo team={champion} size={20} />
+                  <strong>{champion.name}</strong>
+                </p>
+              )}
+            </div>
+          )}
 
           {notice && (
             <p
@@ -602,6 +607,12 @@ const PicksScreen: React.FC<{
     data.bracket.seeds.map((t) => [t.seed, t.id])
   );
   const bracketOpen = data.bracket.ready && !data.bracket.locked;
+  // Before the deadline: when picks lock. After: "picks are locked" for the
+  // first day only, then nothing (it's noise for people checking scores).
+  const showDeadlineBanner =
+    !data.deadline.locked ||
+    !data.deadline.at ||
+    Date.now() - new Date(data.deadline.at).getTime() < 24 * 60 * 60 * 1000;
   const bracketPicked = BRACKET_SLOTS.filter((s) => bracketPicks[s]).length;
   const bracketTotal = data.bracket.ready ? BRACKET_SLOTS.length : 0;
   const bowlPicked = data.games.filter((g) => picks[g.id]).length;
@@ -675,6 +686,10 @@ const PicksScreen: React.FC<{
       total: bracketTotal,
     },
   ].filter((l) => l.total > 0);
+  // After the deadline the bar is only section shortcuts: drop it when
+  // there's just one section.
+  const showStickyBar =
+    !data.deadline.locked || jumpLinks.length > 1 || !!lastError;
 
   return (
     <div className="mx-auto max-w-2xl px-3 pb-24 sm:px-4">
@@ -708,78 +723,93 @@ const PicksScreen: React.FC<{
         </Link>
       </div>
 
-      <div
-        className={`mt-3 rounded-xl border px-3 py-2 text-sm ${
-          data.deadline.locked
-            ? "border-line bg-header-bg text-ink"
-            : "border-brand/30 bg-brand/5 text-ink"
-        }`}
-      >
-        {data.deadline.locked ? (
-          <>
-            <strong>🔒 Picks are locked.</strong> Everyone&apos;s picks are now
-            public on the{" "}
-            <Link href="/" className="font-medium text-primary underline">
-              standings
-            </Link>
-            .
-          </>
-        ) : data.deadline.at ? (
-          <>
-            <strong>
-              ⏰ All picks lock {formatDeadlinePT(data.deadline.at)}.
-            </strong>{" "}
-            Change anything until then. Nobody can see your picks until the
-            deadline.
-          </>
-        ) : (
-          <>
-            <strong>⏰ All picks lock at the first kickoff.</strong> Nobody can
-            see your picks until then.
-          </>
-        )}
-      </div>
-
-      <div className="sticky top-0 z-10 -mx-3 mt-3 border-b border-line bg-white/95 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
-        <div className="flex justify-between text-sm">
-          <span className="font-medium">
-            {pickedCount} of {totalPicks} picks made
-          </span>
-          <span className="text-muted">
-            {missingOpen === 0
-              ? "All set! Saves as you tap"
-              : `${missingOpen} left`}
-          </span>
+      {showDeadlineBanner && (
+        <div
+          className={`mt-3 rounded-xl border px-3 py-2 text-sm ${
+            data.deadline.locked
+              ? "border-line bg-header-bg text-ink"
+              : "border-brand/30 bg-brand/5 text-ink"
+          }`}
+        >
+          {data.deadline.locked ? (
+            <>
+              <strong>🔒 Picks are locked.</strong> Everyone&apos;s picks are
+              now public on the{" "}
+              <Link href="/" className="font-medium text-primary underline">
+                standings
+              </Link>
+              .
+            </>
+          ) : data.deadline.at ? (
+            <>
+              <strong>
+                ⏰ All picks lock {formatDeadlinePT(data.deadline.at)}.
+              </strong>{" "}
+              Change anything until then. Nobody can see your picks until the
+              deadline.
+            </>
+          ) : (
+            <>
+              <strong>⏰ All picks lock at the first kickoff.</strong> Nobody
+              can see your picks until then.
+            </>
+          )}
         </div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-line">
-          <div
-            className="h-full bg-primary transition-all"
-            style={{
-              width: `${totalPicks ? (pickedCount / totalPicks) * 100 : 0}%`,
-            }}
-          />
-        </div>
-        <nav className="mt-2 flex gap-2 overflow-x-auto text-xs">
-          {jumpLinks.map((l) => (
-            <a
-              key={l.href}
-              href={l.href}
-              className={`whitespace-nowrap rounded-full border px-3 py-1 ${
-                l.done === l.total
-                  ? "border-correct/40 bg-correct/5 text-correct"
-                  : "border-line bg-white text-ink"
-              }`}
-            >
-              {l.label} {l.done}/{l.total}
-            </a>
-          ))}
-        </nav>
-        {lastError && (
-          <p className="mt-2 text-sm text-incorrect">{lastError}</p>
-        )}
-      </div>
+      )}
 
-      {totalPicks > 0 && missingOpen === 0 && (
+      {showStickyBar && (
+        <div className="sticky top-0 z-10 -mx-3 mt-3 border-b border-line bg-white/95 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
+          {!data.deadline.locked && (
+            <>
+              <div className="flex justify-between text-sm">
+                <span className="font-medium">
+                  {pickedCount} of {totalPicks} picks made
+                </span>
+                <span className="text-muted">
+                  {missingOpen === 0
+                    ? "All set! Saves as you tap"
+                    : `${missingOpen} left`}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-line">
+                <div
+                  className="h-full bg-primary transition-all"
+                  style={{
+                    width: `${
+                      totalPicks ? (pickedCount / totalPicks) * 100 : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            </>
+          )}
+          <nav
+            className={`${
+              data.deadline.locked ? "" : "mt-2 "
+            }flex gap-2 overflow-x-auto text-xs`}
+          >
+            {jumpLinks.map((l) => (
+              <a
+                key={l.href}
+                href={l.href}
+                className={`whitespace-nowrap rounded-full border px-3 py-1 ${
+                  l.done === l.total && !data.deadline.locked
+                    ? "border-correct/40 bg-correct/5 text-correct"
+                    : "border-line bg-white text-ink"
+                }`}
+              >
+                {l.label}
+                {!data.deadline.locked && ` ${l.done}/${l.total}`}
+              </a>
+            ))}
+          </nav>
+          {lastError && (
+            <p className="mt-2 text-sm text-incorrect">{lastError}</p>
+          )}
+        </div>
+      )}
+
+      {totalPicks > 0 && missingOpen === 0 && !data.deadline.locked && (
         <div className="mt-4 rounded-xl border border-correct/30 bg-correct/5 p-3 text-sm text-ink">
           <strong className="text-correct">You&apos;re all set!</strong> Your
           picks are saved.
