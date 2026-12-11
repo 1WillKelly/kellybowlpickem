@@ -142,6 +142,7 @@ model Participant {
   seasonScores     ParticipantSeasonScore[]
   championshipPick ParticipantChampionshipPick[]
   bracketPicks     ParticipantBracketPick[]
+  groupMemberships StandingsGroupMember[]
   createdAt        DateTime                      @default(now())
 
   @@unique([email])
@@ -267,4 +268,28 @@ model ParticipantSeasonScore {
   @@unique([participantId, seasonId])
   @@index([participantId])
   @@index([seasonId])
+}
+
+/// A named set of participants with its own standings page, e.g.
+/// /dawgfathers for a group of friends. Only a view: it doesn't affect
+/// scoring and isn't a ParticipantTeam.
+model StandingsGroup {
+  id        String                 @id @default(cuid())
+  slug      String                 @unique
+  name      String
+  members   StandingsGroupMember[]
+  createdAt DateTime               @default(now())
+}
+
+model StandingsGroupMember {
+  id            String         @id @default(cuid())
+  groupId       String
+  group         StandingsGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant    @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  addedBy       String?
+  createdAt     DateTime       @default(now())
+
+  @@unique([groupId, participantId])
+  @@index([participantId])
 }

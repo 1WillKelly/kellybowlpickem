@@ -14,6 +14,7 @@ const NavItems = [
   { title: "Games", url: "/admin/games" },
   { title: "Bracket", url: "/admin/bracket" },
   { title: "Teams", url: "/admin/teams" },
+  { title: "Groups", url: "/admin/groups" },
   { title: "Import", url: "/admin/picks" },
   { title: "Admins", url: "/admin/admins" },
 ];
