@@ -1,5 +1,6 @@
 import { router, publicProcedure } from "../trpc";
 import { getSeason } from "server/sync/season";
+import { getPicksDeadline } from "server/picks-deadline";
 
 export const teamsRouter = router({
   teamSummary: publicProcedure.query(async ({ ctx }) => {
@@ -19,7 +20,11 @@ export const teamsRouter = router({
         },
       },
     });
+    // Team totals are derived from members' picks: hide until the deadline.
+    const { locked, deadline } = await getPicksDeadline(season);
     return {
+      picksHidden: !locked,
+      picksDeadline: deadline,
       teams: teams.map((t) => ({
         ...t,
         members: t.members.map((m) => ({
@@ -28,7 +33,7 @@ export const teamsRouter = router({
           // on prisma sub-queries :(
           participant: {
             id: m.participant.id,
-            seasonScores: m.participant.seasonScores,
+            seasonScores: locked ? m.participant.seasonScores : [],
           },
         })),
       })),

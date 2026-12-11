@@ -72,6 +72,10 @@ model Season {
   participantSeasonScore      ParticipantSeasonScore[]
   participantPicks            ParticipantPick[]
   participantChampionshipPick ParticipantChampionshipPick[]
+  playoffSeeds                PlayoffSeed[]
+  bracketPicks                ParticipantBracketPick[]
+  // When playoff bracket picks lock. Null = first playoff game's kickoff.
+  bracketLocksAt              DateTime?
 
   @@unique([year])
 }
@@ -87,6 +91,8 @@ model FootballTeam {
   awayGames                    FootballMatchup[]             @relation("AwayGames")
   participantPicks             ParticipantPick[]
   participantChampionshipPicks ParticipantChampionshipPick[]
+  playoffSeeds                 PlayoffSeed[]
+  bracketPicks                 ParticipantBracketPick[]
 
   @@unique([apiId])
 }
@@ -135,6 +141,9 @@ model Participant {
   picks            ParticipantPick[]
   seasonScores     ParticipantSeasonScore[]
   championshipPick ParticipantChampionshipPick[]
+  bracketPicks     ParticipantBracketPick[]
+  groupMemberships StandingsGroupMember[]
+  createdAt        DateTime                      @default(now())
 
   @@unique([email])
   @@unique([userId])
@@ -174,6 +183,8 @@ model ParticipantPick {
   settled       Boolean  @default(false)
   correct       Boolean?
   settledPoints Float?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
 
   @@unique([participantId, matchupId])
   @@index([participantId])
@@ -192,11 +203,57 @@ model ParticipantChampionshipPick {
   participant   Participant  @relation(fields: [participantId], references: [id], onDelete: Cascade)
   teamId        String
   team          FootballTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @default(now()) @updatedAt
 
   @@unique([participantId, seasonId])
   @@index([participantId])
   @@index([seasonId])
   @@index([teamId])
+}
+
+// 12-team College Football Playoff seeding, entered by an admin.
+model PlayoffSeed {
+  id       String       @id @default(cuid())
+  seasonId String
+  season   Season       @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  seed     Int
+  teamId   String
+  team     FootballTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([seasonId, seed])
+  @@unique([seasonId, teamId])
+  @@index([seasonId])
+  @@index([teamId])
+}
+
+// A participant's predicted winner for one bracket slot (FR1-4, QF1-4,
+// SF1-2). The final slot is the ParticipantChampionshipPick. Copied onto real
+// playoff matchups as ParticipantPicks once those games exist.
+model ParticipantBracketPick {
+  id            String       @id @default(cuid())
+  seasonId      String
+  season        Season       @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant  @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  slot          String
+  teamId        String
+  team          FootballTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @default(now()) @updatedAt
+
+  @@unique([participantId, seasonId, slot])
+  @@index([participantId])
+  @@index([seasonId])
+  @@index([teamId])
+}
+
+// Admins added from the admin UI (in addition to ADMIN_ALLOWED_EMAILS).
+model AdminUser {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  addedBy   String?
+  createdAt DateTime @default(now())
 }
 
 model ParticipantSeasonScore {
@@ -211,4 +268,28 @@ model ParticipantSeasonScore {
   @@unique([participantId, seasonId])
   @@index([participantId])
   @@index([seasonId])
+}
+
+/// A named set of participants with its own standings page, e.g.
+/// /dawgfathers for a group of friends. Only a view: it doesn't affect
+/// scoring and isn't a ParticipantTeam.
+model StandingsGroup {
+  id        String                 @id @default(cuid())
+  slug      String                 @unique
+  name      String
+  members   StandingsGroupMember[]
+  createdAt DateTime               @default(now())
+}
+
+model StandingsGroupMember {
+  id            String         @id @default(cuid())
+  groupId       String
+  group         StandingsGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant    @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  addedBy       String?
+  createdAt     DateTime       @default(now())
+
+  @@unique([groupId, participantId])
+  @@index([participantId])
 }

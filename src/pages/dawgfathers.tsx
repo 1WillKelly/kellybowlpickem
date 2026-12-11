@@ -5,20 +5,18 @@ import Nav from "components/navigation/Nav";
 import Table from "components/table/Table";
 import BigLogoHeader from "components/BigLogoHeader/BigLogoHeader";
 import HeadMetadata from "components/HeadMetadata";
+import Loading from "components/Loading";
+import { createSSG } from "server/trpc/ssg";
+import { trpc } from "utils/trpc";
 
-const Home: NextPage = () => {
-  const participantIds = [
-    // Dawgfather user IDs (some new IDs added)
-    "cm5886qi30013fa98bzjpkh3t",
-    "cm5880loq001g2gk6a4pqre6w",
-    "cm588566o00392gk6qg6mcrja",
-    "cm58851qb000dfa98mdeyllkj",
-    "cm58841f5002r2gk6hd9ra1jd",
-    "cm5884hmo0007fa98luc2rgxq",
-    "cm5884bww0003fa984lcag8k7",
-    "cmj7ebt4t0022136qnvgtfx6y",
-    "cmj7ehqn6001b4ksairc4wp6o",
-  ];
+// Standings for just the Dawgfathers. Members are managed on Admin → Groups.
+const SLUG = "dawgfathers";
+
+const Dawgfathers: NextPage = () => {
+  const { data, isLoading } = trpc.groups.bySlug.useQuery(
+    { slug: SLUG },
+    { retry: false }
+  );
   return (
     <>
       <HeadMetadata />
@@ -26,11 +24,34 @@ const Home: NextPage = () => {
         <Nav />
         <BigLogoHeader />
         <section className={styles["individual-standings"]}>
-          <Table participantIds={participantIds} />
+          {isLoading ? (
+            <Loading />
+          ) : !data || data.participantIds.length === 0 ? (
+            <p className="text-center text-muted">
+              Nobody is in this group yet.
+            </p>
+          ) : (
+            <Table participantIds={data.participantIds} />
+          )}
         </section>
       </main>
     </>
   );
 };
 
-export default Home;
+export const getStaticProps = async () => {
+  const ssg = createSSG();
+  // Pre-rendering is an optimization: don't fail the build if the database
+  // isn't reachable or migrated yet.
+  try {
+    const group = await ssg.groups.bySlug.fetch({ slug: SLUG });
+    await ssg.participants.participantsWithScores.prefetch({
+      participantIds: group.participantIds,
+    });
+  } catch (e) {
+    console.warn("Skipping /dawgfathers pre-rendering:", e);
+  }
+  return { props: { trpcState: ssg.dehydrate() }, revalidate: 60 };
+};
+
+export default Dawgfathers;

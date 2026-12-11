@@ -8,15 +8,15 @@ on:
     - cron: "0 * * * *"
     # # Every 2 hours on the 00
     # - cron: "0 */2 * * *"
-    # # Once a week
-    - cron: "0 0 * * 1"
+    # Every 6 hours on the :15 (bowl games / matchups)
+    - cron: "15 */6 * * *"
 
 jobs:
   sync-games:
     runs-on: ubuntu-22.04
     steps:
       - name: Sync Bowl Games
-        if: github.event.schedule == '0 0 * * *'
+        if: github.event.schedule == '15 */6 * * *'
         run: |
           curl -X POST -ss \
             -H "Authentication: token $WEBHOOK_SECRET" \

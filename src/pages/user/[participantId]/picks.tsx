@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 
 import FullScreenLoading from "components/FullScreenLoading";
 import Nav from "components/navigation/Nav";
+import TeamLogo from "components/TeamLogo";
 import { formatTime } from "components/date-time";
 
 import CirclePickCorrect from "assets/images/circle-pick-correct.svg";
@@ -16,6 +17,8 @@ import tableStyles from "components/table/index.module.scss";
 import styles from "./index.module.scss";
 import PickPossiblePoints from "components/PickPossiblePoints";
 import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
+import { CHAMPIONSHIP_DISPLAY_DATE } from "server/constants/season-config";
+import PicksHiddenNotice from "components/PicksHiddenNotice";
 import HeadMetadata from "components/HeadMetadata";
 import { createSSG } from "server/trpc/ssg";
 import { type DehydratedState } from "@tanstack/react-query";
@@ -26,14 +29,7 @@ interface PickCellProps {
 }
 
 const PickCell: React.FC<PickCellProps> = (props) => {
-  const teamLogo = props.pick.team.logo && (
-    <Image
-      alt={props.pick.team.name}
-      width={20}
-      height={20}
-      src={props.pick.team.logo}
-    />
-  );
+  const teamLogo = <TeamLogo team={props.pick.team} />;
 
   if (!props.pick.settled) {
     return (
@@ -104,6 +100,22 @@ const ParticipantPicksPage: NextPage = () => {
 
   if (!data?.participant || !data?.picks) {
     return <div>Sorry, we&#39;re unable to load data for this participant</div>;
+  }
+
+  if (data.picksHidden) {
+    return (
+      <>
+        <HeadMetadata />
+        <main>
+          <Nav />
+          <div className={styles["participant-intro"]}>
+            <h1>{data.participant.name}</h1>
+            <h2>{data.season.displayName} Picks</h2>
+          </div>
+          <PicksHiddenNotice deadline={data.picksDeadline} />
+        </main>
+      </>
+    );
   }
 
   const hasChampionshipPick =
@@ -211,7 +223,7 @@ const ParticipantPicksPage: NextPage = () => {
                               National Championship
                             </span>
                             <span className={styles["date-time"]}>
-                              Tue, Jan 11 - 5:00 PM
+                              {CHAMPIONSHIP_DISPLAY_DATE}
                             </span>
                           </div>
                         </td>
@@ -249,7 +261,15 @@ export const getStaticProps = (async (context) => {
 
 export const getStaticPaths = (async () => {
   const ssg = createSSG();
-  const participants = await ssg.participants.participants.fetch();
+  // Pre-rendering is only an optimization (fallback renders any page on
+  // first visit), so don't fail the whole build if the database isn't
+  // reachable or migrated yet, e.g. on preview deployments.
+  const participants = await ssg.participants.participants
+    .fetch()
+    .catch((e: unknown) => {
+      console.warn("Skipping participant page pre-rendering:", e);
+      return [];
+    });
   return {
     paths: participants.map((p) => ({
       params: {

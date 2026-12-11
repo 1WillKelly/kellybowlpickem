@@ -11,10 +11,13 @@ import styles from "../styles/Home.module.scss";
 import { trpc } from "utils/trpc";
 import { createSSG } from "server/trpc/ssg";
 import HeadMetadata from "components/HeadMetadata";
+import PicksHiddenNotice from "components/PicksHiddenNotice";
 
 interface TeamSummaryProps {
   season: Season;
   teams: readonly TeamWithScores[];
+  picksHidden?: boolean;
+  picksDeadline?: Date | null;
 }
 
 interface TeamSummary extends TeamWithScores {
@@ -58,6 +61,9 @@ const TeamSummary: React.FC<TeamSummaryProps> = (props) => {
       <main>
         <Nav />
         <BigLogoHeader />
+        {props.picksHidden && (
+          <PicksHiddenNotice deadline={props.picksDeadline ?? null} />
+        )}
         <section className={styles["individual-standings"]}>
           <StandingsTable
             loading={false}
@@ -91,7 +97,12 @@ const TeamsPage: NextPage = () => {
       {isLoading ? (
         <FullScreenLoading />
       ) : data?.season && data?.teams ? (
-        <TeamSummary season={data.season} teams={data.teams} />
+        <TeamSummary
+          season={data.season}
+          teams={data.teams}
+          picksHidden={data.picksHidden}
+          picksDeadline={data.picksDeadline}
+        />
       ) : (
         <div className="text-center">Unable to load teams</div>
       )}

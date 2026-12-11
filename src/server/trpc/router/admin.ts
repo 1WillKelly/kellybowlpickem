@@ -2,6 +2,10 @@ import { type FootballMatchup } from "@prisma/client";
 import { syncChampionship } from "server/sync/championship";
 import { syncScores } from "server/sync/scores";
 import { getSeason, syncBowlGames } from "server/sync/season";
+import {
+  clearPlaceholderSeason,
+  loadPlaceholderSeason,
+} from "server/sync/placeholder-season";
 import { z } from "zod";
 import { router, adminProcedure } from "../trpc";
 
@@ -17,6 +21,12 @@ export const adminRouter = router({
   }),
   syncChampionship: adminProcedure.mutation(async () => {
     return await syncChampionship();
+  }),
+  loadPlaceholderGames: adminProcedure.mutation(async () => {
+    return await loadPlaceholderSeason();
+  }),
+  clearPlaceholderGames: adminProcedure.mutation(async () => {
+    return await clearPlaceholderSeason();
   }),
   listGames: adminProcedure.query(async ({ ctx }) => {
     const season = await getSeason();

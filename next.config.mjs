@@ -10,21 +10,13 @@ const config = {
   images: {
     remotePatterns: [
       { protocol: "http", hostname: "*.espncdn.com", pathname: "**" },
+      { protocol: "https", hostname: "*.espncdn.com", pathname: "**" },
     ],
   },
   reactStrictMode: true,
   i18n: {
     locales: ["en"],
     defaultLocale: "en",
-  },
-  async redirects() {
-    return [
-      {
-        source: "/admin",
-        destination: "/admin/games",
-        permanent: false,
-      },
-    ];
   },
 };
 export default config;

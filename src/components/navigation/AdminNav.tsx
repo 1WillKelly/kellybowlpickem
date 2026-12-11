@@ -1,124 +1,201 @@
+import { Popover, PopoverButton, PopoverPanel } from "@headlessui/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import React, { useState } from "react";
+import { signOut, useSession } from "next-auth/react";
+import React from "react";
 import { trpc } from "utils/trpc";
-import Button from "components/Button";
 import FootballLogo from "../../../public/images/football-logo.png";
 
 const NavItems = [
+  { title: "Overview", url: "/admin", exact: true },
+  { title: "Entries", url: "/admin/participants" },
+  { title: "Picks grid", url: "/admin/picks-grid" },
   { title: "Games", url: "/admin/games" },
-  { title: "Participants", url: "/admin/participants" },
+  { title: "Bracket", url: "/admin/bracket" },
   { title: "Teams", url: "/admin/teams" },
-  { title: "Picks", url: "/admin/picks" },
+  { title: "Groups", url: "/admin/groups" },
+  { title: "Import", url: "/admin/picks" },
+  { title: "Admins", url: "/admin/admins" },
 ];
 
-type SyncStatus = "unsynced" | "syncing" | "synced";
+const isActive = (pathname: string, url: string, exact?: boolean) =>
+  exact ? pathname === url : pathname === url || pathname.startsWith(`${url}/`);
+
+type SyncMutation = {
+  mutate: () => void;
+  isLoading: boolean;
+  isSuccess: boolean;
+  error: { message: string } | null;
+};
+
+const SyncRow: React.FC<{
+  title: string;
+  description: string;
+  mutation: SyncMutation;
+}> = ({ title, description, mutation }) => (
+  <div className="flex items-start justify-between gap-3 py-3">
+    <div className="min-w-0">
+      <div className="text-sm font-medium text-ink">{title}</div>
+      <div className="text-xs text-muted">{description}</div>
+      {mutation.error && (
+        <div className="mt-1 text-xs text-incorrect">
+          {mutation.error.message}
+        </div>
+      )}
+    </div>
+    <button
+      type="button"
+      onClick={() => mutation.mutate()}
+      disabled={mutation.isLoading}
+      className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 ${
+        mutation.isSuccess
+          ? "border-correct/30 bg-correct/10 text-correct"
+          : "border-line bg-white text-ink hover:bg-header-bg"
+      }`}
+    >
+      {mutation.isLoading
+        ? "Syncing..."
+        : mutation.isSuccess
+        ? "✓ Synced"
+        : "Sync"}
+    </button>
+  </div>
+);
+
+const SyncMenu: React.FC = () => {
+  const utils = trpc.useContext();
+  const refresh = () => {
+    utils.admin.listGames.invalidate();
+    utils.adminDashboard.invalidate();
+  };
+  const syncGames = trpc.admin.syncGames.useMutation({ onSuccess: refresh });
+  const syncScores = trpc.admin.syncScores.useMutation({ onSuccess: refresh });
+  const syncChampionship = trpc.admin.syncChampionship.useMutation({
+    onSuccess: refresh,
+  });
+  const anyLoading =
+    syncGames.isLoading || syncScores.isLoading || syncChampionship.isLoading;
+
+  return (
+    <Popover className="relative">
+      <PopoverButton className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium text-ink hover:bg-header-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+        <span aria-hidden className={anyLoading ? "animate-spin" : ""}>
+          ⟳
+        </span>
+        <span>{anyLoading ? "Syncing..." : "Sync"}</span>
+      </PopoverButton>
+      <PopoverPanel
+        anchor={{ to: "bottom end", gap: 8 }}
+        className="z-50 w-80 divide-y divide-line rounded-xl border border-line bg-white px-4 py-1 shadow-lg"
+      >
+        <SyncRow
+          title="Games"
+          description="Pull the bowl schedule and TV info from CollegeFootballData."
+          mutation={syncGames}
+        />
+        <SyncRow
+          title="Scores"
+          description="Update final scores and settle picks."
+          mutation={syncScores}
+        />
+        <SyncRow
+          title="Championship"
+          description="Load the national title game once it's set."
+          mutation={syncChampionship}
+        />
+      </PopoverPanel>
+    </Popover>
+  );
+};
+
+const AccountMenu: React.FC = () => {
+  const { data: session } = useSession();
+  const email = session?.user?.email;
+  return (
+    <Popover className="relative">
+      <PopoverButton
+        className="flex items-center gap-2 rounded-full p-0.5 pr-2 text-sm text-muted hover:bg-header-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        title={email ?? undefined}
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold uppercase text-primary">
+          {(email ?? "?").slice(0, 1)}
+        </span>
+        <span className="hidden max-w-[14rem] truncate lg:inline">{email}</span>
+        <span aria-hidden className="text-xs">
+          ▾
+        </span>
+      </PopoverButton>
+      <PopoverPanel
+        anchor={{ to: "bottom end", gap: 8 }}
+        className="z-50 w-64 rounded-xl border border-line bg-white p-3 shadow-lg"
+      >
+        <div className="text-xs text-muted">Signed in as</div>
+        <div className="truncate text-sm font-medium text-ink">{email}</div>
+        <div className="mt-3 flex flex-col gap-1 border-t border-line pt-3">
+          <Link
+            href="/"
+            className="rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-header-bg"
+          >
+            View public standings
+          </Link>
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="rounded-lg px-2 py-1.5 text-left text-sm text-incorrect hover:bg-incorrect/5"
+          >
+            Sign out
+          </button>
+        </div>
+      </PopoverPanel>
+    </Popover>
+  );
+};
 
 const AdminNav: React.FC = () => {
   const { pathname } = useRouter();
-  const utils = trpc.useContext();
-
-  const [gameSyncStatus, setGameSyncStatus] = useState<SyncStatus>("unsynced");
-  const [scoresSyncStatus, setScoresSyncStatus] =
-    useState<SyncStatus>("unsynced");
-  const [championshipSyncStatus, setChampionshipSyncStatus] =
-    useState<SyncStatus>("unsynced");
-
-  const syncGamesMutation = trpc.admin.syncGames.useMutation({
-    onError: () => setGameSyncStatus("unsynced"),
-    onSuccess: () => {
-      utils.admin.listGames.invalidate();
-      setGameSyncStatus("synced");
-    },
-  });
-  const syncScoresMutation = trpc.admin.syncScores.useMutation({
-    onError: () => setScoresSyncStatus("unsynced"),
-    onSuccess: () => {
-      utils.admin.listGames.invalidate();
-      setScoresSyncStatus("synced");
-    },
-  });
-  const syncChampionshipMutation = trpc.admin.syncChampionship.useMutation({
-    onError: () => setChampionshipSyncStatus("unsynced"),
-    onSuccess: () => {
-      setChampionshipSyncStatus("synced");
-    },
-  });
 
   return (
-    <nav className="flex h-16 flex-row bg-white px-6 shadow-md">
-      <div className="flex items-center">
-        <Link href={"/"}>
-          <Image src={FootballLogo.src} alt="Football" width={48} height={31} />
+    <header className="sticky top-0 z-30 border-b border-line bg-white">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+        <Link href="/admin" className="flex items-center gap-2.5">
+          <Image src={FootballLogo.src} alt="" width={36} height={23} />
+          <span className="text-sm font-semibold text-ink">
+            Bowl Pick&apos;em{" "}
+            <span className="font-medium text-muted">Admin</span>
+          </span>
         </Link>
-      </div>
-      <div className="flex w-full justify-between">
-        <div className="ml-6 flex space-x-8">
-          {NavItems.map(({ title, url }) => (
-            <Link
-              href={url}
-              key={url}
-              className={`text-blue inline-flex items-center border-b-2 px-1 pt-1 ${
-                pathname === url
-                  ? "border-indigo-500 font-medium text-gray-900"
-                  : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
-              }`}
-            >
-              {title}
-            </Link>
-          ))}
-        </div>
-        <div className="flex flex-row items-center space-x-4">
-          <Button
-            onClick={() => {
-              setScoresSyncStatus("syncing");
-              syncScoresMutation.mutate();
-            }}
-            primary={false}
-            secondary
-            disabled={scoresSyncStatus === "syncing"}
-          >
-            {scoresSyncStatus == "syncing"
-              ? "Syncing..."
-              : scoresSyncStatus === "synced"
-              ? "Scores Synced"
-              : "Sync Scores"}
-          </Button>
-          <Button
-            onClick={() => {
-              setGameSyncStatus("syncing");
-              syncGamesMutation.mutate();
-            }}
-            primary={false}
-            secondary
-            disabled={gameSyncStatus === "syncing"}
-          >
-            {gameSyncStatus === "syncing"
-              ? "Syncing..."
-              : gameSyncStatus === "synced"
-              ? "Games Synced"
-              : "Sync Games"}
-          </Button>
-
-          <Button
-            onClick={() => {
-              setChampionshipSyncStatus("syncing");
-              syncChampionshipMutation.mutate();
-            }}
-            primary={false}
-            secondary
-            disabled={championshipSyncStatus === "syncing"}
-          >
-            {championshipSyncStatus === "syncing"
-              ? "Syncing..."
-              : championshipSyncStatus === "synced"
-              ? "Championship Synced"
-              : "Sync Championship"}
-          </Button>
+        <div className="flex items-center gap-2">
+          <SyncMenu />
+          <AccountMenu />
         </div>
       </div>
-    </nav>
+      <nav
+        aria-label="Admin sections"
+        className="mx-auto max-w-7xl overflow-x-auto px-2 [scrollbar-width:none] sm:px-4"
+      >
+        <ul className="flex min-w-max gap-1">
+          {NavItems.map(({ title, url, exact }) => {
+            const active = isActive(pathname, url, exact);
+            return (
+              <li key={url}>
+                <Link
+                  href={url}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex border-b-2 px-3 py-2.5 text-sm transition-colors ${
+                    active
+                      ? "border-primary font-semibold text-primary"
+                      : "border-transparent text-muted hover:border-line hover:text-ink"
+                  }`}
+                >
+                  {title}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </header>
   );
 };
 

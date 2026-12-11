@@ -1,6 +1,7 @@
 import { router, publicProcedure } from "../trpc";
 import { getSeason } from "server/sync/season";
 import { z } from "zod";
+import { getPicksDeadline } from "server/picks-deadline";
 
 export const picksRouter = router({
   participantPicks: publicProcedure
@@ -19,6 +20,10 @@ export const picksRouter = router({
           name: true,
         },
       });
+      // Picks stay private until the deadline (see participantsWithScores).
+      const deadline = await getPicksDeadline(season);
+      const hidden = !deadline.locked;
+
       const picks = await ctx.prisma.participantPick.findMany({
         orderBy: {
           matchup: {
@@ -53,9 +58,11 @@ export const picksRouter = router({
 
       return {
         season,
-        championshipPick,
+        championshipPick: hidden ? [] : championshipPick,
         participant,
-        picks,
+        picks: hidden ? [] : picks,
+        picksHidden: hidden,
+        picksDeadline: deadline.deadline,
       };
     }),
 });

@@ -1,10 +1,11 @@
+import TeamLogo from "components/TeamLogo";
 import StreakDots from "components/data/StreakDots";
 import PickPossiblePoints from "components/PickPossiblePoints";
-import Image from "next/image";
 import Link from "next/link";
 import { trpc } from "utils/trpc";
 
 import StandingsTable from "./StandingsTable";
+import PicksHiddenNotice from "components/PicksHiddenNotice";
 
 interface TableProps {
   participantIds?: string[];
@@ -20,14 +21,7 @@ const Table: React.FC<TableProps> = (props) => {
       const upcomingPicks = p.upcomingPicks.map((pick) => {
         return (
           <div key={pick.id} className="flex flex-row space-x-2 pr-6">
-            {pick.team.logo && (
-              <Image
-                alt={pick.team.name}
-                width={20}
-                height={20}
-                src={pick.team.logo}
-              />
-            )}
+            <TeamLogo team={pick.team} />
             <div>
               {pick.team.name} <PickPossiblePoints pick={pick} />
             </div>
@@ -62,6 +56,37 @@ const Table: React.FC<TableProps> = (props) => {
       }
       return (b.possibleTotal ?? 0) - (a.possibleTotal ?? 0);
     });
+
+  if (data?.picksHidden) {
+    const total = data.picksTotal ?? 0;
+    const roster = [...data.participants].sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    return (
+      <>
+        <PicksHiddenNotice deadline={data.picksDeadline} />
+        <StandingsTable
+          individualStandings
+          showRank={false}
+          loading={isLoading}
+          items={roster}
+          columnNames={() => ["Name", "Picks in"]}
+          renderItem={(participant) => {
+            const made = participant.picksMade ?? 0;
+            return [
+              participant.name,
+              <span
+                key={`made-${participant.id}`}
+                className={made >= total ? "font-medium text-correct" : ""}
+              >
+                {made >= total ? "✓ All in" : `${made} of ${total}`}
+              </span>,
+            ];
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <StandingsTable

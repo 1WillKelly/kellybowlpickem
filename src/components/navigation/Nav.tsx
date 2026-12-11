@@ -8,15 +8,16 @@ import FootballLogoMark from "../../assets/images/football.svg";
 import styles from "./index.module.scss";
 
 const NavItems = [
-  { title: "Individual Standings", url: "/" },
-  { title: "Team Standings", url: "/teams" },
+  { title: "Standings", url: "/" },
+  { title: "Teams", url: "/teams" },
+  { title: "Make Picks", url: "/play" },
 ];
 
 const AdminNavItems = [
+  { title: "Overview", url: "/admin" },
+  { title: "Entries", url: "/admin/participants" },
+  { title: "Picks grid", url: "/admin/picks-grid" },
   { title: "Games", url: "/admin/games" },
-  { title: "Participants", url: "/admin/participants" },
-  { title: "Teams", url: "/admin/teams" },
-  { title: "Picks", url: "/admin/picks" },
 ];
 
 const Nav: React.FC = () => {

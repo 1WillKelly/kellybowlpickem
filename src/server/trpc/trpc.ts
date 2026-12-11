@@ -1,5 +1,5 @@
 import { initTRPC, TRPCError } from "@trpc/server";
-import { env } from "env/server.mjs";
+import { adminSourceForEmail } from "server/admin/access";
 import superjson from "superjson";
 
 import { type Context } from "./context";
@@ -34,30 +34,33 @@ const isAuthed = t.middleware(({ ctx, next }) => {
   });
 });
 
-const ADMIN_ALLOWED_EMAILS = env.ADMIN_ALLOWED_EMAILS
-  ? env.ADMIN_ALLOWED_EMAILS.split(",")
-  : [];
-
-const requireAdmin = t.middleware(({ ctx, next }) => {
+/**
+ * Signed in AND an admin (ADMIN_ALLOWED_EMAILS or the AdminUser table; see
+ * server/admin/access.ts). Signed-in non-admins get FORBIDDEN so the UI can
+ * tell "not signed in" apart from "not an admin yet".
+ */
+const requireAdmin = t.middleware(async ({ ctx, next }) => {
   if (!ctx.session || !ctx.session.user) {
     throw new TRPCError({ code: "UNAUTHORIZED" });
   }
 
-  const isAdmin =
-    // Skip email allowlist in dev
-    (process.env.NODE_ENV === "development" &&
-      ADMIN_ALLOWED_EMAILS.length === 0) ||
-    (ctx.session.user.email &&
-      ADMIN_ALLOWED_EMAILS.includes(ctx.session.user.email));
+  const adminSource = await adminSourceForEmail(
+    ctx.prisma,
+    ctx.session.user.email
+  );
 
-  if (!isAdmin) {
+  if (!adminSource) {
     console.error("Non-admin tried to access: ", ctx.session.user.email);
-    throw new TRPCError({ code: "UNAUTHORIZED" });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "This account isn't an admin yet.",
+    });
   }
   return next({
     ctx: {
       // infers the `session` as non-nullable
       session: { ...ctx.session, user: ctx.session.user },
+      adminSource,
     },
   });
 });
