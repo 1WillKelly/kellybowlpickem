@@ -132,7 +132,8 @@ const AdminsPage: NextPage = () => {
           </div>
         )}
         <Card title="Add an admin">
-          <AddAdminForm />
+          {/* Remount when the list changes so a stale error doesn't linger */}
+          <AddAdminForm key={data.admins.map((a) => a.email).join(",")} />
         </Card>
         <Card
           title="Current admins"

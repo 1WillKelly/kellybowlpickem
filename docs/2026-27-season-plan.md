@@ -42,29 +42,44 @@ The flow at `/play` ("Make Picks" in the nav):
 3. Pick screen: one card per bowl with two team buttons that show the point
    value for each side. A tap saves right away; there is no submit button. A
    progress bar shows how many bowls are left.
-4. **Locking:** each game locks at kickoff, and the server rejects late picks.
-   The championship pick (45 pts) locks when the first bowl kicks off.
+4. **Locking:** every pick locks at one deadline (see "Bracket, one
+   deadline, privacy" below), and the server rejects late picks.
 5. Picks go into the existing `ParticipantPick` and
    `ParticipantChampionshipPick` tables, so settling, standings, streaks and the
    public picks pages all work unchanged.
 
-### Playoff clarity and logos (done on this branch)
+### Bracket, one deadline, privacy (done on this branch)
 
-- `/play` is one scrolling list, built for phones first. A sticky header shows
-  overall progress, with jump chips for Champ, Bowls and Playoff.
-- The national champion pick is a grid of team logos: playoff teams first,
-  with other teams behind an "Other teams" toggle until all 12 playoff teams
-  are known. It says plainly that this pick also counts as your title-game
-  pick.
-- The College Football Playoff section is grouped by round (First Round,
-  Quarterfinals, Semifinals, Title). A short "How playoff picks work" box sits
-  at the top. Rounds that aren't set yet show "Matchup set after the ... Check
-  back to pick." Playoff rounds are detected from game names
-  (`src/utils/playoff.ts`).
-- Logos come from one shared `TeamLogo` component, used on every page. The
-  order is: the CFBD logo, then ESPN's logo CDN by team id (covers FCS teams
-  like those in the Celebration Bowl), then an initials badge. `next.config`
-  now allows `https` ESPN logos as well as `http`.
+- **One deadline for every pick:** Tue Dec 15 2026, 2:30 PM PT, the first
+  kickoff. It's pinned in `PICKS_DEADLINE_UTC` (`season-config.ts`) so a
+  schedule sync can't move it. Admins can override it on `/admin/bracket`
+  (stored as `Season.bracketLocksAt`). All lock logic goes through
+  `src/server/picks-deadline.ts`. A game that kicks off before the deadline
+  still locks at its own kickoff, and the Bracket page warns about it.
+- **Picks are private until the deadline.** The public endpoints
+  (`participants`, `picks`, `teams`) return no picks or scores before it,
+  so hiding doesn't depend on the UI. Standings show progress instead.
+- **The playoff is a bracket filled out up front** (`src/utils/bracket.ts`):
+  First Round 8v9, 5v12, 7v10, 6v11; Quarterfinals against seeds 1-4;
+  Semifinals; Final (= the champion pick, 45 pts). Changing an early pick
+  clears only the later picks that depended on it. Admins enter the 12
+  seeds on `/admin/bracket`.
+- After the deadline, `syncPlayoffPicks` (run by the sync webhooks) copies
+  bracket picks onto the real playoff games as normal picks, so scoring
+  is unchanged. A busted pick scores 0.
+- `/play`: one scrolling page built for phones, logos everywhere (CFBD, then
+  ESPN's CDN, then initials), favorite on the left, a "Remaining" filter,
+  and a deadline banner.
+
+### Admin tools (done on this branch)
+
+- Admins: `ADMIN_ALLOWED_EMAILS` plus anyone added on `/admin/admins`.
+  A new admin signs in with Google; if they aren't on the list yet, the page
+  shows their email and tells them to ask an admin to add it.
+- `/admin` Overview (deadline, counts, needs attention, recent activity,
+  champion spread), Entries (search, filters, invite links, copy emails of
+  incomplete entries, open someone's entry to fill it in for them), entry
+  detail, Picks grid with CSV, Bracket, Admins.
 
 **Known trade-off:** with email only, anyone who knows someone's email can
 open that person's entry and change their picks. That's fine for a
@@ -78,13 +93,9 @@ without changing the UI.
       picks with a link back to `/play`, and/or (b) make `identify` send a
       one-click link instead of returning the token directly. Because the token
       seam already exists, (b) is a server-only change.
-- [ ] **Hide picks until kickoff** on public picks pages, so people can't
-      copy someone else's picks. Today the public pages show every pick.
-- [ ] **Pick deadline mode.** If the pool should lock every pick at the first
-      kickoff rather than per game, change one constant:
-      `PICK_LOCK_MODE` in `season-config.ts`.
 - [ ] **Team assignment.** New self-signups don't belong to a team (Dawgfathers
       and the like). Admins can assign them on `/admin/teams`.
-- [ ] Production checklist: set `NEXTAUTH_SECRET` (already required in
-      production), deploy, load placeholders on a preview deploy, run through
-      the flow on a phone, then swap in the real games.
+- [ ] **Submit step / late exceptions / audit log** from the organizers'
+      handoff plan. Not needed for launch: autosave plus "an admin can open
+      and fix anyone's entry" covers it for ~50 people.
+- [ ] Launch checklist: see the PR description ("Before sending the link").

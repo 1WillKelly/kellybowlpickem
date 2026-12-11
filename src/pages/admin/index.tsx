@@ -1,4 +1,5 @@
 import { type NextPage } from "next";
+import { formatDeadlinePT } from "components/date-time";
 import Link from "next/link";
 import React from "react";
 import AdminLayout from "components/layouts/AdminLayout";
@@ -128,15 +129,8 @@ const NextKickoffCard: React.FC<{
   </Card>
 );
 
-const formatDeadline = (d: Date) =>
-  d.toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  });
+// Same wording and time zone (PT) that players see.
+const formatDeadline = formatDeadlinePT;
 
 const DEADLINE_SOURCE: Record<string, string> = {
   admin: "Set by an admin on the Bracket page",
