@@ -370,12 +370,20 @@ export const adminDashboardRouter = router({
         const pick = pickByGame.get(game.id) ?? null;
         const locksAt = gameLocksAt(game, data.deadline.deadline);
         const locked = locksAt.getTime() <= now.getTime();
-        let status: "open" | "locked" | "correct" | "incorrect" | "missed" =
-          locked ? "locked" : "open";
+        let status:
+          | "open"
+          | "locked"
+          | "unsettled"
+          | "correct"
+          | "incorrect"
+          | "missed" = locked ? "locked" : "open";
         if (pick?.settled) {
           status = pick.correct ? "correct" : "incorrect";
         } else if (!pick && locked) {
           status = "missed";
+        } else if (pick && game.completed) {
+          // Final score is in but picks haven't been settled (Sync scores).
+          status = "unsettled";
         }
         return {
           game: {

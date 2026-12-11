@@ -69,6 +69,12 @@ const AttentionCard: React.FC<{ items: Overview["attention"] }> = ({
               <span className="hidden shrink-0 self-center whitespace-nowrap text-sm font-medium text-primary group-hover:underline sm:inline">
                 {item.action} →
               </span>
+              <span
+                aria-hidden
+                className="self-center text-lg text-muted sm:hidden"
+              >
+                ›
+              </span>
             </Link>
           </li>
         ))}

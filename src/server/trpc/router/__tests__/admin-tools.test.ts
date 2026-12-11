@@ -74,9 +74,9 @@ describe("admin access", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
     await caller.adminAdmins.remove({ id: theirs?.id ?? "" });
-    await expect(
-      callerFor(newEmail).admin.isAdmin()
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(callerFor(newEmail).admin.isAdmin()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
   });
 });
 

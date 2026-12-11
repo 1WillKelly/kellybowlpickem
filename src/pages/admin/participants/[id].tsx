@@ -46,6 +46,15 @@ const BowlStatus: React.FC<{ row: BowlRow }> = ({ row }) => {
       return <Badge tone="bad">✗ Incorrect · 0</Badge>;
     case "missed":
       return <Badge tone="bad">Missed</Badge>;
+    case "unsettled":
+      return (
+        <Badge
+          tone="warn"
+          title="Final score is in; run Sync → Scores to settle"
+        >
+          Final · not scored
+        </Badge>
+      );
     case "locked":
       return <Badge tone="neutral">🔒 Locked</Badge>;
     case "open":

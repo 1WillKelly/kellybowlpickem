@@ -42,7 +42,9 @@ describe("splitGames", () => {
   test("separates playoff games from bowl games and sorts by kickoff", () => {
     const { bowlGames, playoffGames } = splitGames([
       game("b", { startDate: at(5) }),
-      game("qf", { name: "College Football Playoff Quarterfinal at the Rose Bowl" }),
+      game("qf", {
+        name: "College Football Playoff Quarterfinal at the Rose Bowl",
+      }),
       game("a", { startDate: at(1) }),
       game("title", { name: "x", isChampionship: true }),
     ]);
@@ -70,7 +72,11 @@ describe("entryProgress", () => {
 
   test("not started with no picks of any kind", () => {
     const p = entryProgress(
-      { pickedMatchupIds: new Set(), bracketSlots: new Set(), hasChampion: false },
+      {
+        pickedMatchupIds: new Set(),
+        bracketSlots: new Set(),
+        hasChampion: false,
+      },
       ctx
     );
     expect(p.status).toBe("not-started");
@@ -118,14 +124,22 @@ describe("entryProgress", () => {
 
   test("locked games don't count as missing, and nothing is missing after the deadline", () => {
     const past = entryProgress(
-      { pickedMatchupIds: new Set(["a"]), bracketSlots: new Set(), hasChampion: false },
+      {
+        pickedMatchupIds: new Set(["a"]),
+        bracketSlots: new Set(),
+        hasChampion: false,
+      },
       { ...ctx, bowlGames: [game("a"), game("old", { startDate: at(-2) })] }
     );
     expect(past.openGames).toBe(1);
     expect(past.missing).toBe(BRACKET_PICKS_TOTAL);
 
     const afterDeadline = entryProgress(
-      { pickedMatchupIds: new Set(["a"]), bracketSlots: new Set(), hasChampion: false },
+      {
+        pickedMatchupIds: new Set(["a"]),
+        bracketSlots: new Set(),
+        hasChampion: false,
+      },
       { ...ctx, picksDeadline: at(-1) }
     );
     expect(afterDeadline.missing).toBe(0);
@@ -134,15 +148,27 @@ describe("entryProgress", () => {
 
   test("missingSoon counts picks locking within 48 hours", () => {
     const soon = entryProgress(
-      { pickedMatchupIds: new Set(), bracketSlots: new Set(), hasChampion: false },
+      {
+        pickedMatchupIds: new Set(),
+        bracketSlots: new Set(),
+        hasChampion: false,
+      },
       { ...ctx, picksDeadline: at(10) }
     );
     expect(soon.missingSoon).toBe(soon.missing);
     expect(soon.nextMissingLocksAt).toEqual(at(10));
 
     const later = entryProgress(
-      { pickedMatchupIds: new Set(), bracketSlots: new Set(), hasChampion: false },
-      { ...ctx, picksDeadline: at(100), bowlGames: [game("a", { startDate: at(200) })] }
+      {
+        pickedMatchupIds: new Set(),
+        bracketSlots: new Set(),
+        hasChampion: false,
+      },
+      {
+        ...ctx,
+        picksDeadline: at(100),
+        bowlGames: [game("a", { startDate: at(200) })],
+      }
     );
     expect(later.missingSoon).toBe(0);
   });
@@ -161,7 +187,9 @@ describe("entryProgress", () => {
 
 describe("pickDistribution", () => {
   test("counts, percentages and ordering, ignoring missing picks", () => {
-    expect(pickDistribution(["uga", "bama", "uga", null, undefined, "uga"])).toEqual([
+    expect(
+      pickDistribution(["uga", "bama", "uga", null, undefined, "uga"])
+    ).toEqual([
       { teamId: "uga", count: 3, pct: 75 },
       { teamId: "bama", count: 1, pct: 25 },
     ]);
@@ -270,7 +298,12 @@ describe("helpers", () => {
   test("csv quoting", () => {
     expect(csvCell('Smith, "Bo"')).toBe('"Smith, ""Bo"""');
     expect(csvCell(null)).toBe("");
-    expect(toCsv([["a", 1], ["b,c", null]])).toBe('a,1\n"b,c",');
+    expect(
+      toCsv([
+        ["a", 1],
+        ["b,c", null],
+      ])
+    ).toBe('a,1\n"b,c",');
   });
 
   test("invite link encodes the email", () => {
