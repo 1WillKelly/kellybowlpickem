@@ -1,4 +1,5 @@
 import { router, publicProcedure } from "../trpc";
+import { refreshLiveScoresIfStale } from "server/sync/live-scores";
 import { getSeason } from "server/sync/season";
 import { z } from "zod";
 import { getPicksDeadline } from "server/picks-deadline";
@@ -12,6 +13,7 @@ export const picksRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const season = await getSeason();
+      await refreshLiveScoresIfStale(season);
       const participant = await ctx.prisma.participant.findUniqueOrThrow({
         where: {
           id: input.participantId,

@@ -1,10 +1,12 @@
 import { router, publicProcedure } from "../trpc";
+import { refreshLiveScoresIfStale } from "server/sync/live-scores";
 import { getSeason } from "server/sync/season";
 import { z } from "zod";
 import { type Prisma } from "@prisma/client";
 import { getPicksDeadline } from "server/picks-deadline";
 import { playoffRound } from "utils/playoff";
 import { BRACKET_SLOTS } from "utils/bracket";
+import { livePickPoints } from "utils/live";
 
 export const participantsRouter = router({
   participants: publicProcedure.query(async ({ ctx }) => {
@@ -33,6 +35,7 @@ export const participantsRouter = router({
     )
     .query(async ({ input, ctx }) => {
       const season = await getSeason();
+      await refreshLiveScoresIfStale(season);
       // A named list (a standings group) shows everyone on it. The main
       // standings show only people playing this season: anyone with a pick
       // in it, so past seasons' players don't clutter the list.
@@ -59,6 +62,10 @@ export const participantsRouter = router({
         where: {
           season,
           completed: false,
+        },
+        include: {
+          homeTeam: { select: { name: true, apiId: true, logo: true } },
+          awayTeam: { select: { name: true, apiId: true, logo: true } },
         },
         take: 3,
         orderBy: {
@@ -97,6 +104,10 @@ export const participantsRouter = router({
                   awayTeamId: true,
                   homePointValue: true,
                   awayPointValue: true,
+                  liveState: true,
+                  completed: true,
+                  homeScore: true,
+                  awayScore: true,
                 },
               },
             },
@@ -142,6 +153,7 @@ export const participantsRouter = router({
             picks: [] as typeof p.picks,
             upcomingPicks: [] as typeof p.picks,
             completedPicks: [] as typeof p.picks,
+            livePoints: 0,
             picksMade:
               p.picks.filter((pick) => bowlIds.has(pick.matchupId)).length +
               (bracketByParticipant.get(p.id) ?? 0) +
@@ -163,6 +175,14 @@ export const participantsRouter = router({
           ),
           completedPicks: p.picks.filter((pick) => pick.settled),
           picksMade: undefined as number | undefined,
+          // Points from games in progress if they ended now ("if scores hold")
+          livePoints: p.picks.reduce(
+            (sum, pick) =>
+              pick.settled
+                ? sum
+                : sum + livePickPoints(pick.teamId, pick.matchup),
+            0
+          ),
         })),
         picksTotal: undefined as number | undefined,
         upcomingGames,

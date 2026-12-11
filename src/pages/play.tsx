@@ -7,6 +7,7 @@ import HeadMetadata from "components/HeadMetadata";
 import Nav from "components/navigation/Nav";
 import Loading from "components/Loading";
 import TeamLogo from "components/TeamLogo";
+import LiveBadge from "components/LiveBadge";
 import { formatDeadlinePT, formatTime } from "components/date-time";
 import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
 import { trpc, type RouterOutputs } from "utils/trpc";
@@ -228,6 +229,12 @@ const GameCard: React.FC<{
 }> = ({ game, pickedTeamId, saveState, onPick }) => {
   const final =
     game.completed && game.homeScore !== null && game.awayScore !== null;
+  const live =
+    !final &&
+    game.liveState === "in" &&
+    game.homeScore !== null &&
+    game.awayScore !== null;
+  const showScores = final || live;
   const homeWon = final && (game.homeScore ?? 0) > (game.awayScore ?? 0);
   const resultFor = (teamId: string) =>
     !final
@@ -249,7 +256,13 @@ const GameCard: React.FC<{
             {game.name}
           </div>
           <div className="text-xs text-muted">
-            {formatTime(game.startDate)}
+            {live ? (
+              <LiveBadge detail={game.liveDetail} />
+            ) : final ? (
+              "Final"
+            ) : (
+              formatTime(game.startDate)
+            )}
             {game.tvChannel && ` · ${game.tvChannel}`}
           </div>
         </div>
@@ -258,7 +271,7 @@ const GameCard: React.FC<{
             <span className="text-xs text-muted/70">Missed</span>
           ) : !pickedTeamId && !game.locked && !saveState ? (
             <span className="text-xs font-medium text-brand">Needs pick</span>
-          ) : (
+          ) : showScores && !saveState ? null : (
             <SaveBadge state={saveState} locked={game.locked} />
           )}
         </div>
@@ -298,7 +311,7 @@ const GameCard: React.FC<{
               selected={pickedTeamId === team.id}
               locked={game.locked}
               result={resultFor(team.id)}
-              score={final ? score : undefined}
+              score={showScores ? score : undefined}
               onPick={() => onPick(team.id)}
             />
           ))}
@@ -538,7 +551,13 @@ const PicksScreen: React.FC<{
   const utils = trpc.useContext();
   const { data, isLoading, error } = trpc.entry.myEntry.useQuery(
     { token },
-    { retry: false, refetchOnWindowFocus: true }
+    {
+      retry: false,
+      refetchOnWindowFocus: true,
+      // While a game is on, keep scores fresh without a reload.
+      refetchInterval: (d) =>
+        d?.games.some((g) => g.liveState === "in") ? 60_000 : false,
+    }
   );
   // Optimistic state: bowl picks keyed by matchup id, bracket picks by slot.
   const [localPicks, setLocalPicks] = useState<Record<string, string>>({});

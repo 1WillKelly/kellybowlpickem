@@ -1,0 +1,93 @@
+{
+ "events": [
+  {
+   "id": "401874403",
+   "date": "2026-12-15T22:30Z",
+   "competitions": [
+    {
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Tue, December 15th at 5:30 PM EST",
+       "shortDetail": "12/15 - 5:30 PM EST"
+      }
+     },
+     "competitors": [
+      {
+       "homeAway": "home",
+       "team": {
+        "id": "202",
+        "location": "Tulsa"
+       },
+       "score": "0"
+      },
+      {
+       "homeAway": "away",
+       "team": {
+        "id": "338",
+        "location": "Kennesaw State"
+       },
+       "score": "0"
+      }
+     ],
+     "odds": [
+      {
+       "provider": {
+        "name": "DraftKings"
+       },
+       "details": "TLSA -7",
+       "spread": -7.0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401874322",
+   "date": "2027-01-26T00:30Z",
+   "competitions": [
+    {
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Mon, January 25th at 7:30 PM EST",
+       "shortDetail": "1/25 - 7:30 PM EST"
+      }
+     },
+     "competitors": [
+      {
+       "homeAway": "home",
+       "team": {
+        "id": "-1",
+        "location": "TBD"
+       },
+       "score": "0"
+      },
+      {
+       "homeAway": "away",
+       "team": {
+        "id": "-2",
+        "location": "TBD"
+       },
+       "score": "0"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
