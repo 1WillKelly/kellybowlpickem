@@ -261,7 +261,15 @@ export const getStaticProps = (async (context) => {
 
 export const getStaticPaths = (async () => {
   const ssg = createSSG();
-  const participants = await ssg.participants.participants.fetch();
+  // Pre-rendering is only an optimization (fallback renders any page on
+  // first visit), so don't fail the whole build if the database isn't
+  // reachable or migrated yet, e.g. on preview deployments.
+  const participants = await ssg.participants.participants
+    .fetch()
+    .catch((e: unknown) => {
+      console.warn("Skipping participant page pre-rendering:", e);
+      return [];
+    });
   return {
     paths: participants.map((p) => ({
       params: {

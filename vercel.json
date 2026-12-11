@@ -1,5 +1,6 @@
 {
   "github": {
     "silent": true
-  }
+  },
+  "buildCommand": "yarn run migrate-prod && yarn run build"
 }
