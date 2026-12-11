@@ -151,9 +151,12 @@ const EmailStep: React.FC<{
 
 /* ------------------------------------------------------------ Pick cards */
 
+// One team per row, so names, spreads and points each have room on a
+// small phone: [logo] Name (-7.5) / conference ............ 9.5 pts
 const TeamButton: React.FC<{
   team: EntryGame["homeTeam"];
   points: number | null;
+  /** Only the favorite's, e.g. "-7.5". */
   spread: string | null;
   selected: boolean;
   locked: boolean;
@@ -166,7 +169,7 @@ const TeamButton: React.FC<{
     disabled={locked}
     aria-pressed={selected}
     onClick={onPick}
-    className={`flex min-h-[56px] flex-1 items-center gap-2 rounded-lg border-2 px-2 py-2 text-left transition-colors active:scale-[0.98] ${
+    className={`flex min-h-[60px] w-full items-center gap-3 rounded-lg border-2 px-3 py-2 text-left transition-colors active:scale-[0.99] ${
       selected
         ? result === "lost"
           ? "border-incorrect/60 bg-incorrect/5"
@@ -178,27 +181,34 @@ const TeamButton: React.FC<{
       locked && !selected ? "opacity-60" : ""
     }`}
   >
-    <TeamLogo team={team} size={28} />
+    <TeamLogo team={team} size={32} />
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className="text-sm font-medium leading-tight">{team.name}</span>
-      <span
-        className={`text-xs ${
-          selected ? "font-semibold text-primary" : "text-muted"
-        }`}
-      >
-        {points ?? "?"} pts
-        {spread && <span className="font-normal text-muted"> · {spread}</span>}
+      <span className="font-semibold leading-tight">
+        {team.name}
+        {spread && (
+          <span className="ml-1 font-normal text-muted">({spread})</span>
+        )}
       </span>
+      {team.conference && (
+        <span className="truncate text-xs text-muted">{team.conference}</span>
+      )}
     </span>
     {score !== undefined && score !== null && (
       <span
-        className={`text-base tabular-nums ${
-          result === "won" ? "font-bold" : "text-muted"
+        className={`text-lg tabular-nums ${
+          result === "won" || result === undefined ? "font-bold" : "text-muted"
         }`}
       >
         {score}
       </span>
     )}
+    <span
+      className={`w-16 shrink-0 text-right text-sm font-semibold tabular-nums ${
+        selected ? "text-primary" : "text-primary/70"
+      }`}
+    >
+      {points ?? "?"} pts
+    </span>
   </button>
 );
 
@@ -272,7 +282,7 @@ const GameCard: React.FC<{
           )}
         </div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2">
         {[
           {
             team: game.awayTeam,
@@ -290,7 +300,7 @@ const GameCard: React.FC<{
             spread: formatTeamSpread(game.homeSpread, true),
           },
         ]
-          // Favorite on the left: by the spread, else by fewer points
+          // Favorite on top: by the spread, else by fewer points
           .sort((a, b) =>
             a.favoredBy !== null && b.favoredBy !== null
               ? b.favoredBy - a.favoredBy
@@ -298,12 +308,13 @@ const GameCard: React.FC<{
               ? a.points - b.points
               : 0
           )
-          .map(({ team, points, score, spread }) => (
+          .map(({ team, points, score, spread, favoredBy }) => (
             <TeamButton
               key={team.id}
               team={team}
               points={points}
-              spread={spread}
+              // Only the favorite's spread: the underdog's is the same number
+              spread={favoredBy !== null && favoredBy > 0 ? spread : null}
               selected={pickedTeamId === team.id}
               locked={game.locked}
               result={resultFor(team.id)}

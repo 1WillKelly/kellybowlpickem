@@ -13,7 +13,8 @@ export interface LogoTeam {
  */
 export const teamLogoUrl = (team: LogoTeam): string | null => {
   if (team.logo) {
-    return team.logo;
+    // CFBD gives http:// URLs; the page is https.
+    return team.logo.replace(/^http:\/\//, "https://");
   }
   if (team.apiId && /^\d+$/.test(team.apiId)) {
     return `https://a.espncdn.com/i/teamlogos/ncaa/500/${team.apiId}.png`;
