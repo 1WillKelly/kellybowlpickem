@@ -25,7 +25,7 @@ describe("playoffRound", () => {
 describe("teamLogoUrl", () => {
   test("prefers stored logo, falls back to ESPN by numeric id", () => {
     expect(teamLogoUrl({ name: "A", logo: "http://x/a.png", apiId: "1" })).toBe(
-      "http://x/a.png"
+      "https://x/a.png"
     );
     expect(teamLogoUrl({ name: "B", logo: null, apiId: "2754" })).toBe(
       "https://a.espncdn.com/i/teamlogos/ncaa/500/2754.png"

@@ -47,6 +47,9 @@ const TeamLogo: React.FC<TeamLogoProps> = ({ team, size = 20, className }) => {
       width={size}
       height={size}
       src={src}
+      // Straight from ESPN's CDN: logos are already small, and Vercel's
+      // image optimizer has a monthly cap that, once hit, breaks them.
+      unoptimized
       className={`shrink-0 object-contain ${className ?? ""}`}
       onError={() => setFailed(true)}
     />
