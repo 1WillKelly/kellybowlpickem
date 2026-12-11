@@ -120,9 +120,7 @@ const AccountMenu: React.FC = () => {
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold uppercase text-primary">
           {(email ?? "?").slice(0, 1)}
         </span>
-        <span className="hidden max-w-[14rem] truncate lg:inline">
-          {email}
-        </span>
+        <span className="hidden max-w-[14rem] truncate lg:inline">{email}</span>
         <span aria-hidden className="text-xs">
           ▾
         </span>

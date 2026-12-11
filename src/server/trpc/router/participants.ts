@@ -1,6 +1,9 @@
 import { router, publicProcedure } from "../trpc";
 import { getSeason } from "server/sync/season";
 import { z } from "zod";
+import { getPicksDeadline } from "server/picks-deadline";
+import { playoffRound } from "utils/playoff";
+import { BRACKET_SLOTS } from "utils/bracket";
 
 export const participantsRouter = router({
   participants: publicProcedure.query(async ({ ctx }) => {
@@ -88,6 +91,55 @@ export const participantsRouter = router({
         },
       });
       const upcomingGameIds = new Set(upcomingGames.map((g) => g.id));
+      // Nobody's picks leave the server until the deadline passes, so they
+      // can't be copied. This is the only place they're filtered: don't rely
+      // on the UI to hide them.
+      const deadline = await getPicksDeadline(season);
+      if (!deadline.locked) {
+        // Progress counts only: no picks and no scores (potential points
+        // are derived from picks).
+        const [bowlGames, bracketCounts, champions] = await Promise.all([
+          ctx.prisma.footballMatchup.findMany({
+            where: { season },
+            select: { id: true, name: true, isChampionship: true },
+          }),
+          ctx.prisma.participantBracketPick.groupBy({
+            by: ["participantId"],
+            where: { seasonId: season.id },
+            _count: { _all: true },
+          }),
+          ctx.prisma.participantChampionshipPick.findMany({
+            where: { seasonId: season.id },
+            select: { participantId: true },
+          }),
+        ]);
+        const bowlIds = new Set(
+          bowlGames.filter((g) => playoffRound(g) === null).map((g) => g.id)
+        );
+        const bracketByParticipant = new Map(
+          bracketCounts.map((c) => [c.participantId, c._count._all])
+        );
+        const hasChampion = new Set(champions.map((c) => c.participantId));
+        const picksTotal = bowlIds.size + BRACKET_SLOTS.length;
+        return {
+          participants: participants.map((p) => ({
+            ...p,
+            email: undefined,
+            seasonScores: [] as typeof p.seasonScores,
+            picks: [] as typeof p.picks,
+            upcomingPicks: [] as typeof p.picks,
+            completedPicks: [] as typeof p.picks,
+            picksMade:
+              p.picks.filter((pick) => bowlIds.has(pick.matchupId)).length +
+              (bracketByParticipant.get(p.id) ?? 0) +
+              (hasChampion.has(p.id) ? 1 : 0),
+          })),
+          picksTotal,
+          upcomingGames,
+          picksHidden: true,
+          picksDeadline: deadline.deadline,
+        };
+      }
       return {
         // Strip out email so we don't leak it to the frontend
         participants: participants.map((p) => ({
@@ -97,8 +149,12 @@ export const participantsRouter = router({
             (pick) => !pick.settled && upcomingGameIds.has(pick.matchupId)
           ),
           completedPicks: p.picks.filter((pick) => pick.settled),
+          picksMade: undefined as number | undefined,
         })),
+        picksTotal: undefined as number | undefined,
         upcomingGames,
+        picksHidden: false,
+        picksDeadline: deadline.deadline,
       };
     }),
 });

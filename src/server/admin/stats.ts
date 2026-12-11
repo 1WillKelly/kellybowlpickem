@@ -1,4 +1,3 @@
-import { PICK_LOCK_MODE } from "server/constants/season-config";
 import {
   BRACKET,
   NON_FINAL_SLOTS,
@@ -62,34 +61,19 @@ export const firstKickoff = (
     null
   );
 
-/** When a bowl pick locks (mirrors the entry router's lock rules). */
+/**
+ * When a bowl pick locks: the season-wide picks deadline, or the game's own
+ * kickoff if that's earlier (mirrors server/picks-deadline isGameLocked).
+ */
 export const gameLocksAt = (
   game: Pick<StatsGame, "startDate">,
-  seasonFirstKickoff: Date | null,
-  lockMode: "per-game" | "first-kickoff" = PICK_LOCK_MODE
+  picksDeadline: Date | null
 ): Date =>
-  lockMode === "first-kickoff" && seasonFirstKickoff
-    ? seasonFirstKickoff
+  picksDeadline && picksDeadline < game.startDate
+    ? picksDeadline
     : game.startDate;
 
-export interface BracketLock {
-  locksAt: Date | null;
-  source: "season" | "first-playoff-game" | null;
-}
-
-/** Season.bracketLocksAt, else the first playoff game's kickoff. */
-export const bracketLock = (
-  seasonBracketLocksAt: Date | null,
-  playoffGames: readonly Pick<StatsGame, "startDate">[]
-): BracketLock => {
-  if (seasonBracketLocksAt) {
-    return { locksAt: seasonBracketLocksAt, source: "season" };
-  }
-  const first = firstKickoff(playoffGames);
-  return first
-    ? { locksAt: first, source: "first-playoff-game" }
-    : { locksAt: null, source: null };
-};
+export type DeadlineSource = "admin" | "season-config" | "first-kickoff";
 
 export interface EntryPicksInput {
   /** matchupIds the participant picked (bowl games only are counted). */
@@ -101,11 +85,10 @@ export interface EntryPicksInput {
 
 export interface EntryContext {
   bowlGames: readonly Pick<StatsGame, "id" | "startDate">[];
-  seasonFirstKickoff: Date | null;
+  /** Season-wide picks deadline (see server/picks-deadline). */
+  picksDeadline: Date | null;
   bracketAvailable: boolean;
-  bracketLocksAt: Date | null;
   now: Date;
-  lockMode?: "per-game" | "first-kickoff";
 }
 
 export interface EntryProgress {
@@ -157,7 +140,7 @@ export const entryProgress = (
   for (const game of ctx.bowlGames) {
     const picked = picks.pickedMatchupIds.has(game.id);
     if (picked) bowlPicked += 1;
-    const locksAt = gameLocksAt(game, ctx.seasonFirstKickoff, ctx.lockMode);
+    const locksAt = gameLocksAt(game, ctx.picksDeadline);
     if (locksAt.getTime() > now) {
       openGames += 1;
       if (picked) {
@@ -172,12 +155,13 @@ export const entryProgress = (
     picks.bracketSlots.has(s)
   ).length;
   const bracketPicked = bracketSlotsPicked + (picks.hasChampion ? 1 : 0);
+  // One deadline for everything: the bracket locks with the bowls.
   const bracketOpen =
     ctx.bracketAvailable &&
-    (ctx.bracketLocksAt === null || ctx.bracketLocksAt.getTime() > now);
+    (ctx.picksDeadline === null || ctx.picksDeadline.getTime() > now);
   if (bracketOpen) {
     for (let i = bracketPicked; i < BRACKET_PICKS_TOTAL; i++) {
-      noteMissing(ctx.bracketLocksAt);
+      noteMissing(ctx.picksDeadline);
     }
   }
 
@@ -307,7 +291,8 @@ export interface AttentionInput {
   gamesMissingPoints: number;
   placeholderGames: number;
   seedCount: number;
-  bracketLock: BracketLock;
+  /** The single season-wide picks deadline (null = unknown). */
+  picksDeadline: Date | null;
   /** Entries missing picks that lock in the next 48 hours. */
   entriesMissingSoon: number;
   notStarted: number;
@@ -373,15 +358,15 @@ export const attentionItems = (input: AttentionInput): AttentionItem[] => {
       action: "Set seeds",
     });
   }
-  if (!input.bracketLock.locksAt) {
+  if (!input.picksDeadline) {
     items.push({
-      id: "bracket-lock",
+      id: "deadline",
       severity: "warning",
-      title: "Bracket lock time is unknown",
+      title: "The picks deadline is unknown",
       detail:
-        "No lock time is set and no playoff games are loaded. Set a lock time so brackets close on time.",
+        "No deadline is set and no games are loaded, so picks would never lock. Set one on the Bracket page.",
       href: "/admin/bracket",
-      action: "Set lock time",
+      action: "Set deadline",
     });
   }
   if (input.placeholderGames > 0) {
@@ -414,24 +399,4 @@ export const attentionItems = (input: AttentionInput): AttentionItem[] => {
     });
   }
   return items;
-};
-
-/** Short team name for dense grids, e.g. "Mississippi State" -> "Miss. St". */
-export const shortTeamName = (name: string): string => {
-  if (name.length <= 11) return name;
-  return name
-    .replace(/\bUniversity\b/g, "")
-    .replace(/\bState\b/g, "St")
-    .replace(/\bMississippi\b/g, "Miss.")
-    .replace(/\bCarolina\b/g, "Car.")
-    .replace(/\bNorthern\b/g, "N.")
-    .replace(/\bSouthern\b/g, "So.")
-    .replace(/\bWestern\b/g, "W.")
-    .replace(/\bEastern\b/g, "E.")
-    .replace(/\bCentral\b/g, "C.")
-    .replace(/\bNorth\b/g, "N.")
-    .replace(/\bSouth\b/g, "S.")
-    .replace(/\bInternational\b/g, "Intl")
-    .replace(/\s+/g, " ")
-    .trim();
 };

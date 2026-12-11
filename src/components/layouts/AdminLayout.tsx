@@ -8,7 +8,7 @@ import {
   AdminSignInScreen,
   NotAdminScreen,
 } from "components/admin/AccessScreens";
-import { ToastProvider } from "components/admin/toast";
+import { Toaster } from "components/admin/toast";
 import { trpc } from "utils/trpc";
 
 interface AdminLayoutProps {
@@ -57,7 +57,7 @@ const AdminLayout: React.FC<React.PropsWithChildren<AdminLayoutProps>> = ({
     }
 
     return (
-      <ToastProvider>
+      <>
         <div className="min-h-screen bg-header-bg">
           <AdminNav />
           <main
@@ -68,7 +68,8 @@ const AdminLayout: React.FC<React.PropsWithChildren<AdminLayoutProps>> = ({
             {children}
           </main>
         </div>
-      </ToastProvider>
+        <Toaster />
+      </>
     );
   };
 

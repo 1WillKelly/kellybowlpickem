@@ -10,6 +10,10 @@ import {
 import { playoffRound } from "utils/playoff";
 import { syncChampionship } from "./championship";
 import { getSeason } from "./season";
+import {
+  type PicksDeadline,
+  resolvePicksDeadline,
+} from "server/picks-deadline";
 
 export interface BracketState {
   seeds: Seeds;
@@ -18,16 +22,18 @@ export interface BracketState {
   ready: boolean;
   lockAt: Date | null;
   locked: boolean;
+  /** The season-wide picks deadline (bowls and bracket). */
+  deadline: PicksDeadline;
   playoffMatchups: (FootballMatchup & { slot: BracketSlot | null })[];
 }
 
 /**
  * Seeds, lock time and the real playoff games (mapped to bracket slots).
- * The bracket locks at Season.bracketLocksAt, or else the first playoff
- * game's kickoff.
+ * The bracket locks at the season-wide picks deadline (see picks-deadline),
+ * or the first playoff kickoff if that's somehow earlier.
  */
 export const getBracketState = async (
-  season: { id: string; bracketLocksAt: Date | null },
+  season: { id: string; year: number; bracketLocksAt: Date | null },
   now: Date = new Date()
 ): Promise<BracketState> => {
   const [seedRows, matchups] = await Promise.all([
@@ -55,7 +61,14 @@ export const getBracketState = async (
       slot: slotForMatchup(round, m.homeTeamId, m.awayTeamId, seeds),
     }));
 
-  const lockAt = season.bracketLocksAt ?? playoffMatchups[0]?.startDate ?? null;
+  const deadline = resolvePicksDeadline(season, matchups, now);
+  const firstPlayoff = playoffMatchups[0]?.startDate ?? null;
+  const lockAt =
+    deadline.deadline && firstPlayoff
+      ? deadline.deadline < firstPlayoff
+        ? deadline.deadline
+        : firstPlayoff
+      : deadline.deadline ?? firstPlayoff;
 
   return {
     seeds,
@@ -63,6 +76,7 @@ export const getBracketState = async (
     ready: seedRows.length === 12,
     lockAt,
     locked: lockAt !== null && now >= lockAt,
+    deadline,
     playoffMatchups,
   };
 };

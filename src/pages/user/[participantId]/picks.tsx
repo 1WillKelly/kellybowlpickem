@@ -18,6 +18,7 @@ import styles from "./index.module.scss";
 import PickPossiblePoints from "components/PickPossiblePoints";
 import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
 import { CHAMPIONSHIP_DISPLAY_DATE } from "server/constants/season-config";
+import PicksHiddenNotice from "components/PicksHiddenNotice";
 import HeadMetadata from "components/HeadMetadata";
 import { createSSG } from "server/trpc/ssg";
 import { type DehydratedState } from "@tanstack/react-query";
@@ -99,6 +100,22 @@ const ParticipantPicksPage: NextPage = () => {
 
   if (!data?.participant || !data?.picks) {
     return <div>Sorry, we&#39;re unable to load data for this participant</div>;
+  }
+
+  if (data.picksHidden) {
+    return (
+      <>
+        <HeadMetadata />
+        <main>
+          <Nav />
+          <div className={styles["participant-intro"]}>
+            <h1>{data.participant.name}</h1>
+            <h2>{data.season.displayName} Picks</h2>
+          </div>
+          <PicksHiddenNotice deadline={data.picksDeadline} />
+        </main>
+      </>
+    );
   }
 
   const hasChampionshipPick =

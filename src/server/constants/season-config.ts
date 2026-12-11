@@ -8,8 +8,14 @@
 export const CHAMPIONSHIP_DISPLAY_DATE = "Mon, Jan 25 - 4:30 PM";
 
 /**
- * How self-service picks lock:
- * - "per-game": each pick locks when that game kicks off
- * - "first-kickoff": every pick locks when the first bowl kicks off
+ * Every pick (bowls and the whole playoff bracket) locks at one deadline: the
+ * first kickoff of the season. It's pinned here per season year so a schedule
+ * sync can't silently move it. Admins can override it on the Bracket page
+ * (Season.bracketLocksAt). With no entry here it falls back to the earliest
+ * synced game.
+ *
+ * 2026: Tue Dec 15, 2:30 PM PT (first eligible kickoff per the organizers).
  */
-export const PICK_LOCK_MODE: "per-game" | "first-kickoff" = "per-game";
+export const PICKS_DEADLINE_UTC: Record<number, string> = {
+  2026: "2026-12-15T22:30:00Z",
+};

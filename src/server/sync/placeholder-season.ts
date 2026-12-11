@@ -23,14 +23,8 @@ interface PlaceholderGame {
 }
 
 const PLACEHOLDER_GAMES: PlaceholderGame[] = [
-  {
-    name: "Cricket Celebration Bowl",
-    dayOffset: 0,
-    hourUtc: 17,
-    tv: "ABC",
-    homePoints: 10,
-    awayPoints: 12,
-  },
+  // No Celebration Bowl (FCS): it isn't part of the pool, and it kicks off
+  // before the picks deadline.
   {
     name: "LA Bowl",
     dayOffset: 4,

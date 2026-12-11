@@ -7,7 +7,7 @@ import HeadMetadata from "components/HeadMetadata";
 import Nav from "components/navigation/Nav";
 import Loading from "components/Loading";
 import TeamLogo from "components/TeamLogo";
-import { formatTime } from "components/date-time";
+import { formatDeadlinePT, formatTime } from "components/date-time";
 import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
 import { trpc, type RouterOutputs } from "utils/trpc";
 import {
@@ -272,18 +272,23 @@ const GameCard: React.FC<{
             points: game.homePointValue,
             score: game.homeScore,
           },
-        ].map(({ team, points, score }) => (
-          <TeamButton
-            key={team.id}
-            team={team}
-            points={points}
-            selected={pickedTeamId === team.id}
-            locked={game.locked}
-            result={resultFor(team.id)}
-            score={final ? score : undefined}
-            onPick={() => onPick(team.id)}
-          />
-        ))}
+        ]
+          // Favorite (worth fewer points) on the left
+          .sort((a, b) =>
+            a.points !== null && b.points !== null ? a.points - b.points : 0
+          )
+          .map(({ team, points, score }) => (
+            <TeamButton
+              key={team.id}
+              team={team}
+              points={points}
+              selected={pickedTeamId === team.id}
+              locked={game.locked}
+              result={resultFor(team.id)}
+              score={final ? score : undefined}
+              onPick={() => onPick(team.id)}
+            />
+          ))}
       </div>
     </li>
   );
@@ -355,6 +360,7 @@ const BracketSlotCard: React.FC<{
 
   return (
     <li
+      data-slot={slot}
       className={`rounded-xl border bg-white p-2.5 shadow-card ${
         isFinal
           ? "border-brand/50 bg-brand/5"
@@ -431,7 +437,7 @@ const BracketSection: React.FC<{
           <span className="text-xs text-muted">
             {bracket.locked
               ? "🔒 Locked"
-              : `Locks ${formatTime(bracket.lockAt)}`}
+              : `Locks ${formatDeadlinePT(bracket.lockAt)}`}
           </span>
         )}
       </div>
@@ -458,10 +464,10 @@ const BracketSection: React.FC<{
               </li>
               <li>
                 {bracket.lockAt
-                  ? `Everything locks at ${formatTime(
+                  ? `Your bracket locks with the rest of your picks, ${formatDeadlinePT(
                       bracket.lockAt
-                    )}, when the first playoff game kicks off.`
-                  : "Everything locks when the first playoff game kicks off."}{" "}
+                    )}, before any games are played.`
+                  : "Your bracket locks with the rest of your picks at the first kickoff."}{" "}
                 Correct picks earn that game&apos;s points. Your champion is
                 worth {CHAMPIONSHIP_POINT_VALUE}.
               </li>
@@ -527,6 +533,9 @@ const PicksScreen: React.FC<{
   const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
   const [lastError, setLastError] = useState<string>();
   const [bracketNotice, setBracketNotice] = useState<string>();
+  // "Remaining" filter: the games unpicked when it was turned on stay
+  // visible (so a card doesn't vanish the moment you pick it).
+  const [remainingIds, setRemainingIds] = useState<Set<string> | null>(null);
 
   const setSave = (key: string, state: SaveState) =>
     setSaveStates((s) => ({ ...s, [key]: state }));
@@ -667,6 +676,38 @@ const PicksScreen: React.FC<{
         </Link>
       </div>
 
+      <div
+        className={`mt-3 rounded-xl border px-3 py-2 text-sm ${
+          data.deadline.locked
+            ? "border-line bg-header-bg text-ink"
+            : "border-brand/30 bg-brand/5 text-ink"
+        }`}
+      >
+        {data.deadline.locked ? (
+          <>
+            <strong>🔒 Picks are locked.</strong> Everyone&apos;s picks are now
+            public on the{" "}
+            <Link href="/" className="font-medium text-primary underline">
+              standings
+            </Link>
+            .
+          </>
+        ) : data.deadline.at ? (
+          <>
+            <strong>
+              ⏰ All picks lock {formatDeadlinePT(data.deadline.at)}.
+            </strong>{" "}
+            Change anything until then. Nobody can see your picks until the
+            deadline.
+          </>
+        ) : (
+          <>
+            <strong>⏰ All picks lock at the first kickoff.</strong> Nobody can
+            see your picks until then.
+          </>
+        )}
+      </div>
+
       <div className="sticky top-0 z-10 -mx-3 mt-3 border-b border-line bg-white/95 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
         <div className="flex justify-between text-sm">
           <span className="font-medium">
@@ -709,8 +750,11 @@ const PicksScreen: React.FC<{
       {totalPicks > 0 && missingOpen === 0 && (
         <div className="mt-4 rounded-xl border border-correct/30 bg-correct/5 p-3 text-sm text-ink">
           <strong className="text-correct">You&apos;re all set!</strong> Your
-          picks are saved. You can change bowl picks until each kickoff
-          {bracketOpen && " and your bracket until the playoff starts"}.
+          picks are saved.
+          {data.deadline.at &&
+            ` You can change any of them until ${formatDeadlinePT(
+              data.deadline.at
+            )}.`}
         </div>
       )}
 
@@ -722,22 +766,67 @@ const PicksScreen: React.FC<{
         <>
           {data.games.length > 0 && (
             <section id="bowls" className="mt-6 scroll-mt-28">
-              <div className="mb-2 flex items-baseline justify-between">
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold">Bowl games</h2>
-                <span className="text-xs text-muted">
-                  Each locks at kickoff
-                </span>
+                {!data.deadline.locked && (
+                  <div
+                    role="group"
+                    aria-label="Show games"
+                    className="flex rounded-full border border-line p-0.5 text-xs"
+                  >
+                    {[
+                      { label: `All (${data.games.length})`, on: false },
+                      {
+                        label: `Remaining (${
+                          data.games.filter((g) => !picks[g.id]).length
+                        })`,
+                        on: true,
+                      },
+                    ].map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        aria-pressed={(remainingIds !== null) === opt.on}
+                        onClick={() =>
+                          setRemainingIds(
+                            opt.on
+                              ? new Set(
+                                  data.games
+                                    .filter((g) => !picks[g.id])
+                                    .map((g) => g.id)
+                                )
+                              : null
+                          )
+                        }
+                        className={`rounded-full px-3 py-1 ${
+                          (remainingIds !== null) === opt.on
+                            ? "bg-primary font-medium text-white"
+                            : "text-ink"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+              {remainingIds?.size === 0 && (
+                <p className="rounded-xl border border-correct/30 bg-correct/5 p-3 text-sm">
+                  Every bowl is picked. 🎉
+                </p>
+              )}
               <ul className="space-y-2">
-                {data.games.map((game) => (
-                  <GameCard
-                    key={game.id}
-                    game={game}
-                    pickedTeamId={picks[game.id]}
-                    saveState={saveStates[game.id]}
-                    onPick={(teamId) => pickGame(game.id, teamId)}
-                  />
-                ))}
+                {data.games
+                  .filter((g) => !remainingIds || remainingIds.has(g.id))
+                  .map((game) => (
+                    <GameCard
+                      key={game.id}
+                      game={game}
+                      pickedTeamId={picks[game.id]}
+                      saveState={saveStates[game.id]}
+                      onPick={(teamId) => pickGame(game.id, teamId)}
+                    />
+                  ))}
               </ul>
             </section>
           )}

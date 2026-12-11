@@ -23,7 +23,9 @@ const Button: React.FC<ButtonProps> = ({
   if (primary) {
     buttonClasses.push("bg-primary text-white hover:bg-primary/90");
   } else if (secondary) {
-    buttonClasses.push("border border-line bg-white text-ink hover:bg-header-bg");
+    buttonClasses.push(
+      "border border-line bg-white text-ink hover:bg-header-bg"
+    );
   }
 
   return (

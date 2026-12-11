@@ -4,12 +4,10 @@ import { z } from "zod";
 import {
   attentionItems,
   BRACKET_PICKS_TOTAL,
-  bracketLock,
   bracketPickResult,
   bracketSlotWinners,
   BRACKET_SLOT_ORDER,
   entryProgress,
-  firstKickoff,
   gameLocksAt,
   PLACEHOLDER_API_PREFIX,
   pickDistribution,
@@ -20,6 +18,7 @@ import {
 } from "server/admin/stats";
 import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
 import { createEntryToken } from "server/entry-token";
+import { resolvePicksDeadline } from "server/picks-deadline";
 import { getSeason } from "server/sync/season";
 import {
   BRACKET,
@@ -82,10 +81,10 @@ const loadSeasonData = async (prisma: PrismaClient) => {
   const seeds: Seeds = Object.fromEntries(
     seedRows.map((s) => [s.seed, s.teamId])
   );
-  const lock = bracketLock(season.bracketLocksAt, playoffGames);
-  const bracketAvailable = seedRows.length >= SEEDS_REQUIRED;
   const now = new Date();
-  const seasonFirstKickoff = firstKickoff(matchups);
+  // One deadline for every pick (bowls and the whole bracket).
+  const deadline = resolvePicksDeadline(season, matchups, now);
+  const bracketAvailable = seedRows.length >= SEEDS_REQUIRED;
   const bowlIds = new Set(bowlGames.map((g) => g.id));
 
   const teams = new Map<
@@ -109,9 +108,8 @@ const loadSeasonData = async (prisma: PrismaClient) => {
       },
       {
         bowlGames,
-        seasonFirstKickoff,
+        picksDeadline: deadline.deadline,
         bracketAvailable,
-        bracketLocksAt: lock.locksAt,
         now,
       }
     );
@@ -125,7 +123,14 @@ const loadSeasonData = async (prisma: PrismaClient) => {
       null
     );
     const score = p.seasonScores[0] ?? null;
-    return { participant: p, bowlPicks, champion, progress, lastActivity, score };
+    return {
+      participant: p,
+      bowlPicks,
+      champion,
+      progress,
+      lastActivity,
+      score,
+    };
   });
 
   // Teams that only appear in picks (e.g. stale bracket picks) still need names.
@@ -154,9 +159,8 @@ const loadSeasonData = async (prisma: PrismaClient) => {
     playoffGames,
     seedRows,
     seeds,
-    lock,
+    deadline,
     bracketAvailable,
-    seasonFirstKickoff,
     entries,
     teams,
     slotWinners: bracketSlotWinners(playoffGames, seeds),
@@ -193,8 +197,7 @@ export const adminDashboardRouter = router({
     const nextGame =
       data.matchups.find((g) => g.startDate.getTime() > now.getTime()) ?? null;
     const openBowlGames = data.bowlGames.filter(
-      (g) =>
-        gameLocksAt(g, data.seasonFirstKickoff).getTime() > now.getTime()
+      (g) => gameLocksAt(g, data.deadline.deadline).getTime() > now.getTime()
     ).length;
 
     const attention = attentionItems({
@@ -208,7 +211,7 @@ export const adminDashboardRouter = router({
         g.apiId.startsWith(PLACEHOLDER_API_PREFIX)
       ).length,
       seedCount: data.seedRows.length,
-      bracketLock: data.lock,
+      picksDeadline: data.deadline.deadline,
       entriesMissingSoon: data.entries.filter((e) => e.progress.missingSoon > 0)
         .length,
       notStarted: counts.notStarted,
@@ -308,15 +311,15 @@ export const adminDashboardRouter = router({
             awayTeam: nextGame.awayTeam,
           }
         : null,
+      deadline: {
+        at: data.deadline.deadline,
+        source: data.deadline.source,
+        locked: data.deadline.locked,
+      },
       bracket: {
-        locksAt: data.lock.locksAt,
-        lockSource: data.lock.source,
         seedCount: data.seedRows.length,
         seedsRequired: SEEDS_REQUIRED,
         available: data.bracketAvailable,
-        locked:
-          data.lock.locksAt !== null &&
-          data.lock.locksAt.getTime() <= now.getTime(),
       },
       attention,
       championDistribution,
@@ -332,7 +335,8 @@ export const adminDashboardRouter = router({
       bowlTotal: data.bowlGames.length,
       bracketTotal: BRACKET_PICKS_TOTAL,
       bracketAvailable: data.bracketAvailable,
-      bracketLocksAt: data.lock.locksAt,
+      deadline: data.deadline.deadline,
+      deadlineLocked: data.deadline.locked,
       entries: data.entries.map((e) => entrySummary(e, data)),
     };
   }),
@@ -364,7 +368,7 @@ export const adminDashboardRouter = router({
 
       const bowlPicks = data.bowlGames.map((game) => {
         const pick = pickByGame.get(game.id) ?? null;
-        const locksAt = gameLocksAt(game, data.seasonFirstKickoff);
+        const locksAt = gameLocksAt(game, data.deadline.deadline);
         const locked = locksAt.getTime() <= now.getTime();
         let status: "open" | "locked" | "correct" | "incorrect" | "missed" =
           locked ? "locked" : "open";
@@ -431,7 +435,8 @@ export const adminDashboardRouter = router({
         ...entrySummary(entry, data),
         season: { displayName: data.season.displayName },
         bracketAvailable: data.bracketAvailable,
-        bracketLocksAt: data.lock.locksAt,
+        deadline: data.deadline.deadline,
+        deadlineLocked: data.deadline.locked,
         bowlPicks,
         bracketRounds,
       };
@@ -462,7 +467,11 @@ export const adminDashboardRouter = router({
       for (const pick of e.bowlPicks) {
         cells[`g:${pick.matchupId}`] = {
           teamId: pick.teamId,
-          result: pick.settled ? (pick.correct ? "correct" : "incorrect") : null,
+          result: pick.settled
+            ? pick.correct
+              ? "correct"
+              : "incorrect"
+            : null,
         };
       }
       for (const b of e.participant.bracketPicks) {
@@ -492,7 +501,10 @@ export const adminDashboardRouter = router({
         const dist = pickDistribution(rows.map((r) => r.cells[c.key]?.teamId));
         const top = dist[0];
         const picks = dist.reduce((sum, d) => sum + d.count, 0);
-        return [c.key, top ? { teamId: top.teamId, pct: top.pct, picks } : null];
+        return [
+          c.key,
+          top ? { teamId: top.teamId, pct: top.pct, picks } : null,
+        ];
       })
     );
 

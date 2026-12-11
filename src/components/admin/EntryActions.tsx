@@ -91,7 +91,10 @@ export const EntryMoreMenu: React.FC<{
       >
         {showView && (
           <MenuItem>
-            <Link href={`/admin/participants/${entry.id}`} className={itemClass}>
+            <Link
+              href={`/admin/participants/${entry.id}`}
+              className={itemClass}
+            >
               View picks
             </Link>
           </MenuItem>

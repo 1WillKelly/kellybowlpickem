@@ -15,6 +15,11 @@ export const adminBracketRouter = router({
     const season = await getSeason();
     const state = await getBracketState(season);
     const firstPlayoffKickoff = state.playoffMatchups[0]?.startDate ?? null;
+    const firstGame = await ctx.prisma.footballMatchup.findFirst({
+      where: { seasonId: season.id },
+      orderBy: { startDate: "asc" },
+      select: { name: true, startDate: true },
+    });
 
     const participants = await ctx.prisma.participant.findMany({
       select: { id: true },
@@ -53,6 +58,10 @@ export const adminBracketRouter = router({
       lockAt: state.lockAt,
       locked: state.locked,
       explicitLockAt: season.bracketLocksAt,
+      deadline: state.deadline.deadline,
+      deadlineSource: state.deadline.source,
+      deadlineLocked: state.deadline.locked,
+      firstGame,
       firstPlayoffKickoff,
       playoffGames: state.playoffMatchups.map((m) => ({
         id: m.id,

@@ -14,10 +14,10 @@ const NavItems = [
 ];
 
 const AdminNavItems = [
+  { title: "Overview", url: "/admin" },
+  { title: "Entries", url: "/admin/participants" },
+  { title: "Picks grid", url: "/admin/picks-grid" },
   { title: "Games", url: "/admin/games" },
-  { title: "Participants", url: "/admin/participants" },
-  { title: "Teams", url: "/admin/teams" },
-  { title: "Picks", url: "/admin/picks" },
 ];
 
 const Nav: React.FC = () => {

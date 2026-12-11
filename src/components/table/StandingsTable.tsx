@@ -7,6 +7,8 @@ interface StandingsTableProps<TData> {
   renderItem: (item: TData) => React.ReactNode[];
   loading?: boolean;
   individualStandings?: boolean;
+  /** Show 1, 2, 3... (off when the list isn't a ranking). */
+  showRank?: boolean;
 }
 
 const StandingsTable = <TData,>(props: StandingsTableProps<TData>) => {
@@ -62,7 +64,7 @@ const StandingsTable = <TData,>(props: StandingsTableProps<TData>) => {
                       styles["rank"],
                     ].join(" ")}
                   >
-                    {idx + 1}
+                    {props.showRank === false ? "" : idx + 1}
                   </td>
                   {props.renderItem(item).map((cell, cellIdx) => (
                     <td

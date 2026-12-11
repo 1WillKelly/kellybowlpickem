@@ -2,7 +2,7 @@ import { type NextPage } from "next";
 import React, { useEffect, useMemo, useState } from "react";
 import AdminLayout from "components/layouts/AdminLayout";
 import TeamLogo from "components/TeamLogo";
-import { formatTime } from "components/date-time";
+import { formatDeadlinePT, formatTime } from "components/date-time";
 import { trpc, type RouterOutputs } from "utils/trpc";
 import { BRACKET } from "utils/bracket";
 
@@ -210,38 +210,56 @@ const LockEditor: React.FC = () => {
 
   if (!state) return null;
 
+  const deadline = state.deadline;
+  const gameBeforeDeadline =
+    deadline && state.firstGame && state.firstGame.startDate < deadline
+      ? state.firstGame
+      : null;
+
   return (
     <Card
-      title="Bracket lock time"
-      description="All bracket picks lock at once. By default that's the first playoff game's kickoff. Set a time here to override it (shown in your local time zone)."
+      title="Picks deadline"
+      description="One deadline for everything: every bowl pick and the whole bracket lock at this moment, and that's also when everyone's picks become public."
     >
-      <p className="text-sm">
-        {state.lockAt ? (
-          <>
-            Locks <strong>{formatTime(state.lockAt)}</strong>{" "}
+      <div className="text-sm">
+        {deadline ? (
+          <p>
+            All picks lock <strong>{formatDeadlinePT(deadline)}</strong>{" "}
             <span className="text-muted">
               (
-              {state.explicitLockAt
+              {state.deadlineSource === "admin"
                 ? "set here"
-                : "first playoff game's kickoff"}
+                : state.deadlineSource === "season-config"
+                ? "season default"
+                : "first game's kickoff"}
               )
             </span>
-            {state.locked && (
+            {state.deadlineLocked && (
               <span className="ml-2 rounded-full bg-incorrect/10 px-2 py-0.5 text-xs font-semibold text-incorrect">
-                Locked
+                Locked · picks are public
               </span>
             )}
-          </>
+          </p>
         ) : (
-          <span className="text-incorrect">
-            No lock time yet: no playoff games are loaded. Set one here so
-            brackets can&apos;t change after the playoff starts.
-          </span>
+          <p className="text-incorrect">
+            No deadline yet. Set one here so picks can&apos;t change once games
+            start.
+          </p>
         )}
-      </p>
+        {gameBeforeDeadline && (
+          <p className="mt-2 rounded-lg border border-incorrect/30 bg-incorrect/5 px-3 py-2 text-incorrect">
+            ⚠️ {gameBeforeDeadline.name ?? "A game"} kicks off{" "}
+            {formatDeadlinePT(gameBeforeDeadline.startDate)}, before the
+            deadline. If it isn&apos;t part of the pool, delete it on the Games
+            page. Otherwise move the deadline earlier. Until then that game
+            locks at its own kickoff.
+          </p>
+        )}
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input
           type="datetime-local"
+          aria-label="New deadline (your local time)"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           className="rounded-lg border border-line px-3 py-2 text-sm"
@@ -252,7 +270,7 @@ const LockEditor: React.FC = () => {
           onClick={() => setLock.mutate({ lockAt: new Date(value) })}
           className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
         >
-          Set lock time
+          Change deadline
         </button>
         {state.explicitLockAt && (
           <button
@@ -263,10 +281,14 @@ const LockEditor: React.FC = () => {
             }}
             className="rounded-lg border border-line px-4 py-2 text-sm"
           >
-            Use first playoff kickoff
+            Use season default
           </button>
         )}
       </div>
+      <p className="mt-2 text-xs text-muted">
+        The time you enter is in your own time zone. The deadline is always
+        shown to players in Pacific time.
+      </p>
     </Card>
   );
 };
@@ -279,7 +301,7 @@ const PlayoffGames: React.FC = () => {
     onSuccess: (r) => {
       setMessage(
         "skipped" in r && r.skipped
-          ? "Nothing copied yet: brackets copy onto games once they lock."
+          ? "Nothing copied yet: brackets copy onto games after the deadline."
           : `Copied ${
               r.created + r.championshipCreated
             } picks onto playoff games.`
@@ -295,7 +317,7 @@ const PlayoffGames: React.FC = () => {
   return (
     <Card
       title="Playoff games"
-      description="Real playoff games synced from CollegeFootballData. Once brackets lock, each person's bracket picks are copied onto these games and scored like any other pick (this also runs automatically every hour)."
+      description="Real playoff games synced from CollegeFootballData. After the deadline, each person's bracket picks are copied onto these games and scored like any other pick (this also runs automatically every hour)."
     >
       {state.playoffGames.length === 0 ? (
         <p className="text-sm text-muted">
@@ -361,7 +383,7 @@ const AdminBracketPage: NextPage = () => {
             <h1 className="text-2xl font-semibold">Playoff bracket</h1>
             <p className="text-sm text-muted">
               {state?.season.displayName} · Everyone picks every playoff round
-              up front. Brackets lock before the first playoff game.
+              up front. Brackets lock with every other pick at the deadline.
             </p>
           </div>
           {p && (

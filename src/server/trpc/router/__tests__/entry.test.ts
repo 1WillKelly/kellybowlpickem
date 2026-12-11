@@ -16,11 +16,25 @@ const futureMatchup = async (seed: string) => {
   });
 };
 
-describe("self-service entry", () => {
-  beforeAll(async () => {
-    await getSeason();
+const setDeadline = async (deadline: Date | null) => {
+  const season = await getSeason();
+  await prisma.season.update({
+    where: { id: season.id },
+    data: { bracketLocksAt: deadline },
   });
+};
+const DAY = 24 * 60 * 60 * 1000;
 
+// Every test here runs with an explicit deadline so results don't depend on
+// today's date.
+beforeAll(async () => {
+  await setDeadline(new Date(Date.now() + 7 * DAY));
+});
+afterAll(async () => {
+  await setDeadline(null);
+});
+
+describe("self-service entry", () => {
   test("asks for a name for new emails, then creates the participant", async () => {
     const email = uniqueEmail("new");
     const first = await caller.entry.identify({ email });
@@ -106,6 +120,30 @@ describe("self-service entry", () => {
     ).rejects.toThrow(/isn't playing/);
   });
 
+  test("rejects every pick once the deadline passes", async () => {
+    const result = await caller.entry.identify({
+      email: uniqueEmail("deadline"),
+      name: "Too Late",
+    });
+    if (result.status !== "ok") throw new Error("expected ok");
+    const matchup = await futureMatchup("deadline");
+    await setDeadline(new Date(Date.now() - 1000));
+    try {
+      await expect(
+        caller.entry.savePick({
+          token: result.token,
+          matchupId: matchup.id,
+          teamId: matchup.homeTeamId,
+        })
+      ).rejects.toThrow(/deadline has passed/);
+      const entry = await caller.entry.myEntry({ token: result.token });
+      expect(entry.deadline.locked).toBe(true);
+      expect(entry.games.find((g) => g.id === matchup.id)?.locked).toBe(true);
+    } finally {
+      await setDeadline(new Date(Date.now() + 7 * DAY));
+    }
+  });
+
   test("rejects forged tokens", async () => {
     const participant = await prisma.participant.create({
       data: { email: uniqueEmail("forged"), name: "Victim" },
@@ -113,5 +151,160 @@ describe("self-service entry", () => {
     await expect(
       caller.entry.myEntry({ token: `${participant.id}.not-a-signature` })
     ).rejects.toThrow(/expired/);
+  });
+});
+
+describe("bracket", () => {
+  let seedTeamIds: string[] = [];
+  let token = "";
+
+  beforeAll(async () => {
+    const season = await getSeason();
+    await prisma.playoffSeed.deleteMany({ where: { seasonId: season.id } });
+    const stamp = Date.now();
+    seedTeamIds = [];
+    for (let seed = 1; seed <= 12; seed++) {
+      const team = await prisma.footballTeam.create({
+        data: { apiId: `bracket-${stamp}-${seed}`, name: `Seed ${seed}` },
+      });
+      await prisma.playoffSeed.create({
+        data: { seasonId: season.id, seed, teamId: team.id },
+      });
+      seedTeamIds.push(team.id);
+    }
+    const result = await caller.entry.identify({
+      email: uniqueEmail("bracket"),
+      name: "Bracketeer",
+    });
+    if (result.status !== "ok") throw new Error("expected ok");
+    token = result.token;
+  });
+
+  afterAll(async () => {
+    const season = await getSeason();
+    await prisma.playoffSeed.deleteMany({ where: { seasonId: season.id } });
+  });
+
+  const team = (seed: number) => seedTeamIds[seed - 1] as string;
+
+  test("picks every round up front and clears picks that no longer fit", async () => {
+    await caller.entry.saveBracketPick({ token, slot: "FR1", teamId: team(9) });
+    await caller.entry.saveBracketPick({ token, slot: "QF1", teamId: team(9) });
+    await caller.entry.saveBracketPick({ token, slot: "FR2", teamId: team(5) });
+    await caller.entry.saveBracketPick({ token, slot: "QF2", teamId: team(4) });
+    await caller.entry.saveBracketPick({ token, slot: "SF1", teamId: team(9) });
+    const final = await caller.entry.saveBracketPick({
+      token,
+      slot: "F",
+      teamId: team(9),
+    });
+    expect(final.picks.F).toBe(team(9));
+
+    // #8 now wins the first round, so everything riding on #9 is cleared.
+    const changed = await caller.entry.saveBracketPick({
+      token,
+      slot: "FR1",
+      teamId: team(8),
+    });
+    expect(changed.removed).toEqual(["QF1", "SF1", "F"]);
+    expect(changed.picks).toEqual({
+      FR1: team(8),
+      FR2: team(5),
+      QF2: team(4),
+    });
+
+    const entry = await caller.entry.myEntry({ token });
+    expect(entry.bracket.ready).toBe(true);
+    expect(entry.bracket.picks).toEqual(changed.picks);
+  });
+
+  test("rejects teams that can't be in that slot", async () => {
+    await expect(
+      caller.entry.saveBracketPick({ token, slot: "FR3", teamId: team(1) })
+    ).rejects.toThrow(/earlier rounds/);
+    await expect(
+      caller.entry.saveBracketPick({ token, slot: "SF2", teamId: team(2) })
+    ).rejects.toThrow(/earlier rounds/);
+  });
+
+  test("locks at the deadline", async () => {
+    await setDeadline(new Date(Date.now() - 1000));
+    try {
+      await expect(
+        caller.entry.saveBracketPick({ token, slot: "FR3", teamId: team(7) })
+      ).rejects.toThrow(/deadline has passed/);
+    } finally {
+      await setDeadline(new Date(Date.now() + 7 * DAY));
+    }
+  });
+
+  test("playoff games can't be picked one by one", async () => {
+    const season = await getSeason();
+    const game = await prisma.footballMatchup.create({
+      data: {
+        apiId: `cfp-${Date.now()}`,
+        name: "CFP First Round - Game 9",
+        startDate: new Date(Date.now() + DAY),
+        week: 1,
+        seasonType: "postseason",
+        seasonId: season.id,
+        homeTeamId: team(8),
+        awayTeamId: team(9),
+        completed: false,
+      },
+    });
+    try {
+      await expect(
+        caller.entry.savePick({
+          token,
+          matchupId: game.id,
+          teamId: team(8),
+        })
+      ).rejects.toThrow(/bracket/);
+    } finally {
+      await prisma.footballMatchup.delete({ where: { id: game.id } });
+    }
+  });
+});
+
+describe("privacy before the deadline", () => {
+  test("public endpoints don't return anyone's picks until the deadline", async () => {
+    const result = await caller.entry.identify({
+      email: uniqueEmail("private"),
+      name: "Secret Picker",
+    });
+    if (result.status !== "ok") throw new Error("expected ok");
+    const matchup = await futureMatchup("private");
+    await caller.entry.savePick({
+      token: result.token,
+      matchupId: matchup.id,
+      teamId: matchup.homeTeamId,
+    });
+    const participantId = result.participant.id;
+
+    const hidden = await caller.picks.participantPicks({ participantId });
+    expect(hidden.picksHidden).toBe(true);
+    expect(hidden.picks).toEqual([]);
+    expect(hidden.championshipPick).toEqual([]);
+
+    const standings = await caller.participants.participantsWithScores({
+      participantIds: [participantId],
+    });
+    expect(standings.picksHidden).toBe(true);
+    const me = standings.participants[0];
+    expect(me?.picks).toEqual([]);
+    expect(me?.upcomingPicks).toEqual([]);
+    expect(me?.seasonScores).toEqual([]);
+    expect(me?.picksMade).toBe(1);
+    expect(JSON.stringify(me)).not.toContain(matchup.homeTeamId);
+
+    await setDeadline(new Date(Date.now() - 1000));
+    try {
+      const shown = await caller.picks.participantPicks({ participantId });
+      expect(shown.picksHidden).toBe(false);
+      expect(shown.picks.map((p) => p.teamId)).toEqual([matchup.homeTeamId]);
+    } finally {
+      await setDeadline(new Date(Date.now() + 7 * DAY));
+    }
   });
 });

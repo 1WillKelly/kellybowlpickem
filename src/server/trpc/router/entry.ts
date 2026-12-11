@@ -1,7 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { type FootballMatchup } from "@prisma/client";
 import { z } from "zod";
-import { PICK_LOCK_MODE } from "server/constants/season-config";
 import {
   createEntryToken,
   normalizeEmail,
@@ -17,6 +15,7 @@ import {
   slotTeams,
 } from "utils/bracket";
 import { getBracketState, getParticipantBracket } from "server/sync/bracket";
+import { getPicksDeadline, isGameLocked } from "server/picks-deadline";
 import { router, publicProcedure } from "../trpc";
 
 /**
@@ -32,23 +31,6 @@ const participantIdFromToken = (token: string): string => {
     });
   }
   return participantId;
-};
-
-const firstKickoff = (games: readonly Pick<FootballMatchup, "startDate">[]) =>
-  games.reduce<Date | null>(
-    (min, g) => (min === null || g.startDate < min ? g.startDate : min),
-    null
-  );
-
-export const isGameLocked = (
-  game: Pick<FootballMatchup, "startDate">,
-  seasonFirstKickoff: Date | null,
-  now: Date = new Date()
-): boolean => {
-  if (PICK_LOCK_MODE === "first-kickoff" && seasonFirstKickoff) {
-    return now >= seasonFirstKickoff;
-  }
-  return now >= game.startDate;
 };
 
 const seasonGames = async (seasonId: string) =>
@@ -109,7 +91,6 @@ export const entryRouter = router({
 
       const season = await getSeason();
       const games = await seasonGames(season.id);
-      const kickoff = firstKickoff(games);
       const now = new Date();
 
       const [picks, bracketPicks, bracket] = await Promise.all([
@@ -142,6 +123,10 @@ export const entryRouter = router({
 
       return {
         season: { displayName: season.displayName },
+        deadline: {
+          at: bracket.deadline.deadline,
+          locked: bracket.deadline.locked,
+        },
         participant: {
           id: participant.id,
           name: participant.name,
@@ -162,7 +147,7 @@ export const entryRouter = router({
             completed: g.completed,
             homeScore: g.homeScore,
             awayScore: g.awayScore,
-            locked: isGameLocked(g, kickoff, now),
+            locked: isGameLocked(g, bracket.deadline, now),
           })),
         picks: Object.fromEntries(picks.map((p) => [p.matchupId, p.teamId])),
         bracket: {
@@ -209,11 +194,14 @@ export const entryRouter = router({
           message: "That team isn't playing in this game",
         });
       }
-      const kickoff =
-        PICK_LOCK_MODE === "first-kickoff"
-          ? firstKickoff(await seasonGames(season.id))
-          : null;
-      if (isGameLocked(game, kickoff)) {
+      const deadline = await getPicksDeadline(season);
+      if (deadline.locked) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Picks are locked: the deadline has passed",
+        });
+      }
+      if (isGameLocked(game, deadline)) {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: `${game.name ?? "This game"} has already kicked off`,
@@ -260,7 +248,7 @@ export const entryRouter = router({
       if (state.locked) {
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: "Brackets locked when the playoff started",
+          message: "Picks are locked: the deadline has passed",
         });
       }
 

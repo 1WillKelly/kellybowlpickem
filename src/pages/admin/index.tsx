@@ -29,7 +29,9 @@ const AttentionCard: React.FC<{ items: Overview["attention"] }> = ({
       <span className="flex items-center gap-2">
         Needs attention
         {items.length > 0 && (
-          <Badge tone={items.some((i) => i.severity === "warning") ? "warn" : "info"}>
+          <Badge
+            tone={items.some((i) => i.severity === "warning") ? "warn" : "info"}
+          >
             {items.length}
           </Badge>
         )}
@@ -120,65 +122,130 @@ const NextKickoffCard: React.FC<{
   </Card>
 );
 
-const BracketCard: React.FC<{ bracket: Overview["bracket"]; now: Date }> = ({
-  bracket,
-  now,
-}) => {
-  const status = bracket.locked
+const formatDeadline = (d: Date) =>
+  d.toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+
+const DEADLINE_SOURCE: Record<string, string> = {
+  admin: "Set by an admin on the Bracket page",
+  "season-config": "This season's configured deadline",
+  "first-kickoff": "First game's kickoff (no deadline configured)",
+};
+
+/** The single deadline for every pick: the most important date in the pool. */
+const DeadlineBanner: React.FC<{
+  deadline: Overview["deadline"];
+  incomplete: number;
+  now: Date;
+}> = ({ deadline, incomplete, now }) => {
+  if (!deadline.at) {
+    return (
+      <div className="mb-6 flex flex-col gap-3 rounded-xl border border-brand/40 bg-brand/5 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div>
+          <div className="text-lg font-semibold text-ink">
+            No picks deadline yet
+          </div>
+          <div className="text-sm text-muted">
+            Picks won&apos;t lock until a deadline is set or games are loaded.
+          </div>
+        </div>
+        <BtnLink href="/admin/bracket" variant="primary">
+          Set the deadline
+        </BtnLink>
+      </div>
+    );
+  }
+  if (deadline.locked) {
+    return (
+      <div className="mb-6 flex flex-col gap-1 rounded-xl border border-line bg-white px-4 py-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="text-2xl">
+            🔒
+          </span>
+          <div>
+            <div className="text-lg font-semibold text-ink">
+              Picks locked, now public
+            </div>
+            <div className="text-sm text-muted">
+              Locked {formatDeadline(deadline.at)}. Everyone can see
+              everyone&apos;s picks.
+            </div>
+          </div>
+        </div>
+        <BtnLink href="/admin/picks-grid" size="sm">
+          See all picks
+        </BtnLink>
+      </div>
+    );
+  }
+  return (
+    <div className="mb-6 flex flex-col gap-3 rounded-xl bg-primary px-4 py-4 text-white shadow-card sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div>
+        <div className="text-xs font-semibold uppercase tracking-wide text-white/70">
+          Picks deadline · bowls and bracket
+        </div>
+        <div className="mt-0.5 text-lg font-semibold sm:text-xl">
+          Picks lock {formatDeadline(deadline.at)}
+          <span className="font-normal text-white/80">
+            {" "}
+            · in {countdown(deadline.at, now)}
+          </span>
+        </div>
+        <div className="text-sm text-white/70">
+          {deadline.source ? DEADLINE_SOURCE[deadline.source] : ""}. Picks stay
+          private until then.
+        </div>
+      </div>
+      {incomplete > 0 && (
+        <Link
+          href="/admin/participants?filter=incomplete"
+          className="inline-flex shrink-0 items-center justify-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-primary hover:bg-white/90"
+        >
+          {incomplete} still missing picks →
+        </Link>
+      )}
+    </div>
+  );
+};
+
+const BracketCard: React.FC<{
+  bracket: Overview["bracket"];
+  locked: boolean;
+}> = ({ bracket, locked }) => {
+  const status = locked
     ? { tone: "neutral" as const, label: "Locked" }
     : bracket.available
     ? { tone: "good" as const, label: "Open for picks" }
-    : { tone: "warn" as const, label: "Not ready" };
+    : { tone: "warn" as const, label: "Waiting on seeds" };
   return (
     <Card
       title="Playoff bracket"
       action={<Badge tone={status.tone}>{status.label}</Badge>}
     >
-      <dl className="space-y-4 text-sm">
-        <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-muted">
-            Locks
-          </dt>
-          <dd className="mt-0.5 text-ink">
-            {bracket.locksAt ? (
-              <>
-                <span className="font-medium">
-                  {formatDateTime(bracket.locksAt)}
-                </span>
-                {!bracket.locked && (
-                  <span className="text-muted">
-                    {" "}
-                    · in {countdown(bracket.locksAt, now)}
-                  </span>
-                )}
-                <span className="block text-xs text-muted">
-                  {bracket.lockSource === "season"
-                    ? "Set on the bracket page"
-                    : "First playoff game's kickoff"}
-                </span>
-              </>
-            ) : (
-              <span className="text-[#9a5b00]">Unknown — set a lock time</span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="flex justify-between text-xs font-medium uppercase tracking-wide text-muted">
-            <span>Seeds set</span>
-            <span className="tabular-nums">
-              {bracket.seedCount}/{bracket.seedsRequired}
-            </span>
-          </dt>
-          <dd className="mt-1.5">
-            <ProgressBar
-              value={bracket.seedCount}
-              total={bracket.seedsRequired}
-            />
-          </dd>
-        </div>
-      </dl>
+      <div className="flex justify-between text-xs font-medium uppercase tracking-wide text-muted">
+        <span>Seeds set</span>
+        <span className="tabular-nums">
+          {bracket.seedCount}/{bracket.seedsRequired}
+        </span>
+      </div>
+      <ProgressBar
+        value={bracket.seedCount}
+        total={bracket.seedsRequired}
+        className="mt-1.5"
+      />
+      <p className="mt-3 text-sm text-muted">
+        {bracket.available
+          ? "All 12 seeds are in, so everyone can fill out their bracket. It locks with the picks deadline."
+          : "Participants can't fill out their bracket until all 12 seeds are entered."}
+      </p>
       <BtnLink href="/admin/bracket" size="sm" className="mt-4 w-full">
-        Manage bracket
+        {bracket.available ? "Manage bracket" : "Set seeds"}
       </BtnLink>
     </Card>
   );
@@ -348,6 +415,11 @@ const AdminOverviewPage: NextPage = () => {
             </>
           }
         />
+        <DeadlineBanner
+          deadline={data.deadline}
+          incomplete={counts.total - counts.complete}
+          now={now}
+        />
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat
             label="Entries"
@@ -399,7 +471,7 @@ const AdminOverviewPage: NextPage = () => {
           </div>
           <div className="space-y-6">
             <NextKickoffCard game={data.nextGame} now={now} />
-            <BracketCard bracket={data.bracket} now={now} />
+            <BracketCard bracket={data.bracket} locked={data.deadline.locked} />
             <ChampionCard
               distribution={data.championDistribution}
               picks={data.championPicks}

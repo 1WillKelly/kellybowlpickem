@@ -67,10 +67,10 @@ export const AdminSignInScreen: React.FC = () => (
       Sign in with Google
     </button>
     <div className="mt-6 rounded-lg bg-header-bg px-4 py-3 text-sm text-muted ring-1 ring-inset ring-line">
-      <span className="font-medium text-ink">New admin?</span> Your Google
-      email has to be added by an existing admin first (on the{" "}
-      <span className="font-medium text-ink">Admins</span> page). Once
-      it&apos;s added, sign in here.
+      <span className="font-medium text-ink">New admin?</span> Your Google email
+      has to be added by an existing admin first (on the{" "}
+      <span className="font-medium text-ink">Admins</span> page). Once it&apos;s
+      added, sign in here.
     </div>
   </Shell>
 );
