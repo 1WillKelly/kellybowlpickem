@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { refreshLiveScoresIfStale } from "server/sync/live-scores";
 import { z } from "zod";
 import {
   createEntryToken,
@@ -90,6 +91,7 @@ export const entryRouter = router({
       }
 
       const season = await getSeason();
+      await refreshLiveScoresIfStale(season);
       const games = await seasonGames(season.id);
       const now = new Date();
 
@@ -141,6 +143,8 @@ export const entryRouter = router({
             startDate: g.startDate,
             tvChannel: g.tvChannel,
             homeSpread: g.homeSpread,
+            liveState: g.liveState,
+            liveDetail: g.liveDetail,
             homeTeam: g.homeTeam,
             awayTeam: g.awayTeam,
             homePointValue: g.homePointValue,

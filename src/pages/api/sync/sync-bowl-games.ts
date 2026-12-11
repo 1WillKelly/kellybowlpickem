@@ -4,6 +4,7 @@ import { getSeason, syncBowlGames } from "server/sync/season";
 import { syncPlayoffPicks } from "server/sync/bracket";
 import { applyDefaultSeeds } from "server/sync/default-seeds";
 import { playoffRound } from "utils/playoff";
+import { syncLiveScores } from "server/sync/live-scores";
 import { webhookAuth } from "./auth";
 
 const syncBowlGamesEndpoint = async (
@@ -12,6 +13,10 @@ const syncBowlGamesEndpoint = async (
 ) => {
   await syncBowlGames();
   const season = await getSeason();
+  // ESPN carries DraftKings spreads (and any scores) too.
+  const live = await syncLiveScores(season).catch((e: unknown) => ({
+    error: e instanceof Error ? e.message : String(e),
+  }));
   const seeds = await applyDefaultSeeds(season);
   const playoff = await syncPlayoffPicks();
 
@@ -26,6 +31,7 @@ const syncBowlGamesEndpoint = async (
       homePointValue: true,
       awayPointValue: true,
       isChampionship: true,
+      homeSpread: true,
     },
   });
   const bowls = games.filter((g) => playoffRound(g) === null);
@@ -42,6 +48,8 @@ const syncBowlGamesEndpoint = async (
     seedsSet: await prisma.playoffSeed.count({
       where: { seasonId: season.id },
     }),
+    spreads: games.filter((g) => g.homeSpread !== null).length,
+    live,
     defaultSeeds: seeds,
     playoff,
   });

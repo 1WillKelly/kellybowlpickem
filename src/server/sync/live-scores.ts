@@ -1,0 +1,185 @@
+import { type FootballMatchup, type Season } from "@prisma/client";
+import {
+  fetchPostseasonScoreboard,
+  type EspnGame,
+} from "server/datasources/espn";
+import { prisma } from "server/db/client";
+import { settlePicks } from "./settle-picks";
+
+// Page views share one ESPN fetch per this window.
+const REFRESH_EVERY_MS = 60 * 1000;
+// Check this long before kickoff, so a game shows as live right away.
+const KICKOFF_LEEWAY_MS = 5 * 60 * 1000;
+
+type MatchupLike = Pick<
+  FootballMatchup,
+  | "id"
+  | "apiId"
+  | "startDate"
+  | "completed"
+  | "homeScore"
+  | "awayScore"
+  | "homeSpread"
+  | "liveState"
+  | "liveDetail"
+> & {
+  homeTeam: { apiId: string };
+  awayTeam: { apiId: string };
+};
+
+type MatchupUpdate = Pick<
+  FootballMatchup,
+  | "completed"
+  | "homeScore"
+  | "awayScore"
+  | "homeSpread"
+  | "liveState"
+  | "liveDetail"
+>;
+
+/**
+ * What changes for one of our games given ESPN's version of it, or null if
+ * nothing does. ESPN's home and away can be swapped relative to ours (neutral
+ * sites), so sides are matched by team.
+ */
+export const liveUpdateFor = (
+  matchup: MatchupLike,
+  game: EspnGame
+): MatchupUpdate | null => {
+  const swapped =
+    game.homeTeamApiId === matchup.awayTeam.apiId &&
+    game.awayTeamApiId === matchup.homeTeam.apiId;
+  const homeScore = swapped ? game.awayScore : game.homeScore;
+  const awayScore = swapped ? game.homeScore : game.awayScore;
+  const espnSpread =
+    game.homeSpread === null
+      ? null
+      : swapped
+      ? -game.homeSpread
+      : game.homeSpread;
+
+  const next: MatchupUpdate = {
+    // Never un-finish a game: a settled result stays settled.
+    completed: matchup.completed || game.completed,
+    homeScore: game.state === "pre" ? matchup.homeScore : homeScore,
+    awayScore: game.state === "pre" ? matchup.awayScore : awayScore,
+    // Books pull the line at kickoff; keep the last one.
+    homeSpread: espnSpread ?? matchup.homeSpread,
+    liveState: game.state,
+    liveDetail: game.detail,
+  };
+  // A finished game needs both scores before it can count.
+  if (next.completed && (next.homeScore === null || next.awayScore === null)) {
+    next.completed = matchup.completed;
+  }
+  const changed = (Object.keys(next) as (keyof MatchupUpdate)[]).some(
+    (k) => next[k] !== matchup[k]
+  );
+  return changed ? next : null;
+};
+
+/** Finds ESPN's game for one of ours: same id, else the same two teams. */
+export const matchEspnGame = (
+  matchup: MatchupLike,
+  games: EspnGame[]
+): EspnGame | undefined => {
+  const byId = games.find((g) => g.id === matchup.apiId);
+  if (byId) return byId;
+  const teams = [matchup.homeTeam.apiId, matchup.awayTeam.apiId].sort().join();
+  return games.find(
+    (g) =>
+      [g.homeTeamApiId, g.awayTeamApiId].sort().join() === teams &&
+      (!g.startDate ||
+        Math.abs(g.startDate.getTime() - matchup.startDate.getTime()) <
+          3 * 24 * 60 * 60 * 1000)
+  );
+};
+
+/**
+ * Pulls ESPN's scoreboard into the season's games and settles any that just
+ * finished. Returns how many games changed and how many finished.
+ */
+export const syncLiveScores = async (
+  season: Pick<Season, "id" | "year">
+): Promise<{ updated: number; finished: number; settleError?: string }> => {
+  const games = await fetchPostseasonScoreboard(season.year);
+  const matchups = await prisma.footballMatchup.findMany({
+    where: { seasonId: season.id },
+    include: {
+      homeTeam: { select: { apiId: true } },
+      awayTeam: { select: { apiId: true } },
+    },
+  });
+
+  const updates = [];
+  const finishedIds: string[] = [];
+  for (const matchup of matchups) {
+    const game = matchEspnGame(matchup, games);
+    if (!game) continue;
+    const data = liveUpdateFor(matchup, game);
+    if (!data) continue;
+    if (data.completed && !matchup.completed) {
+      finishedIds.push(matchup.id);
+    }
+    updates.push(
+      prisma.footballMatchup.update({ where: { id: matchup.id }, data })
+    );
+  }
+  if (updates.length) {
+    await prisma.$transaction(updates);
+  }
+
+  let settleError: string | undefined;
+  if (finishedIds.length) {
+    try {
+      await settlePicks(finishedIds);
+    } catch (e) {
+      // e.g. a game with no point values yet. Scores are saved either way;
+      // the next sync settles once an admin fixes it.
+      settleError = e instanceof Error ? e.message : String(e);
+      console.error("Settling picks failed", e);
+    }
+  }
+  return { updated: updates.length, finished: finishedIds.length, settleError };
+};
+
+/**
+ * Called on page views: if a game is on (or about to be) and nobody has
+ * fetched scores in the last minute, fetch them now. Never throws, and does
+ * nothing in tests.
+ */
+export const refreshLiveScoresIfStale = async (
+  season: Pick<Season, "id" | "year">,
+  now: Date = new Date()
+): Promise<void> => {
+  if (process.env.NODE_ENV === "test") return;
+  try {
+    const active = await prisma.footballMatchup.findFirst({
+      where: {
+        seasonId: season.id,
+        completed: false,
+        startDate: { lte: new Date(now.getTime() + KICKOFF_LEEWAY_MS) },
+      },
+      select: { id: true },
+    });
+    if (!active) return;
+
+    // Claim the refresh atomically, so simultaneous views fetch once.
+    const claimed = await prisma.season.updateMany({
+      where: {
+        id: season.id,
+        OR: [
+          { scoresCheckedAt: null },
+          {
+            scoresCheckedAt: { lt: new Date(now.getTime() - REFRESH_EVERY_MS) },
+          },
+        ],
+      },
+      data: { scoresCheckedAt: now },
+    });
+    if (!claimed.count) return;
+    await syncLiveScores(season);
+  } catch (e) {
+    console.error("Live score refresh failed", e);
+  }
+};

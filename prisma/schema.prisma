@@ -74,6 +74,8 @@ model Season {
   participantChampionshipPick ParticipantChampionshipPick[]
   playoffSeeds                PlayoffSeed[]
   bracketPicks                ParticipantBracketPick[]
+  // Last time live scores were fetched, so page views share one fetch.
+  scoresCheckedAt             DateTime?
   // When playoff bracket picks lock. Null = first playoff game's kickoff.
   bracketLocksAt              DateTime?
 
@@ -120,6 +122,10 @@ model FootballMatchup {
   // Betting spread from the home team's side (CFBD lines): -7.5 means the
   // home team is favored by 7.5. Null until a sportsbook posts a line.
   homeSpread Float?
+  // Live game state from ESPN: "pre", "in" or "post", and its short text
+  // ("Q3 7:42", "Halftime", "Final"). Null until ESPN has been checked.
+  liveState  String?
+  liveDetail String?
 
   // How many points a participant gets for correctly predicting
   homePointValue   Float?

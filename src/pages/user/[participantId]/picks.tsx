@@ -23,6 +23,8 @@ import HeadMetadata from "components/HeadMetadata";
 import { createSSG } from "server/trpc/ssg";
 import { type DehydratedState } from "@tanstack/react-query";
 import PickBarChart from "components/data/PickBarChart";
+import LiveBadge from "components/LiveBadge";
+import { isLive } from "utils/live";
 
 interface PickCellProps {
   pick: PickWithMatchupAndTeam;
@@ -59,7 +61,8 @@ interface MatchupStatusCellProps {
 }
 
 const MatchupStatusCell: React.FC<MatchupStatusCellProps> = (props) => {
-  if (props.matchup.completed) {
+  const live = isLive(props.matchup);
+  if (props.matchup.completed || live) {
     return (
       <>
         <div className={styles.matchup}>
@@ -75,6 +78,11 @@ const MatchupStatusCell: React.FC<MatchupStatusCellProps> = (props) => {
             </span>
             <span>{props.matchup.awayScore}</span>
           </span>
+          {live && (
+            <span className="text-xs">
+              <LiveBadge detail={props.matchup.liveDetail} />
+            </span>
+          )}
         </div>
       </>
     );
@@ -91,6 +99,9 @@ const ParticipantPicksPage: NextPage = () => {
     {
       enabled: !!query.participantId,
       retry: false,
+      // While a game is on, keep scores fresh without a reload.
+      refetchInterval: (d) =>
+        d?.picks?.some((p) => isLive(p.matchup)) ? 60_000 : false,
     }
   );
 

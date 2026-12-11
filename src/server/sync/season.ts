@@ -122,9 +122,15 @@ export const syncBowlGames = async () => {
 
     const updateFields = {
       startDate: new Date(matchupData.startDate),
-      completed: matchupData.completed,
-      homeScore: matchupData.homePoints,
-      awayScore: matchupData.awayPoints,
+      // ESPN's live feed usually finishes a game before CFBD does: never
+      // undo a final or its score here.
+      completed: matchup.completed || matchupData.completed,
+      homeScore: matchup.completed
+        ? matchup.homeScore
+        : matchupData.homePoints ?? matchup.homeScore,
+      awayScore: matchup.completed
+        ? matchup.awayScore
+        : matchupData.awayPoints ?? matchup.awayScore,
       tvChannel: matchupData.outlet,
       // Keep the last known line if the book pulls it (e.g. at kickoff).
       homeSpread:
