@@ -8,7 +8,6 @@ import {
   slotForMatchup,
 } from "utils/bracket";
 import { playoffRound } from "utils/playoff";
-import { syncChampionship } from "./championship";
 import { getSeason } from "./season";
 import {
   type PicksDeadline,
@@ -119,18 +118,26 @@ export const syncPlayoffPicks = async () => {
     };
   }
   let created = 0;
+  let championshipCreated = 0;
 
   for (const matchup of state.playoffMatchups) {
-    if (!matchup.slot || matchup.slot === "F") continue;
-    const bracketPicks = await prisma.participantBracketPick.findMany({
-      where: { seasonId: season.id, slot: matchup.slot },
-    });
+    if (!matchup.slot) continue;
+    // The final is stored as the champion pick; every other slot as a
+    // bracket pick.
+    const source =
+      matchup.slot === "F"
+        ? await prisma.participantChampionshipPick.findMany({
+            where: { seasonId: season.id },
+          })
+        : await prisma.participantBracketPick.findMany({
+            where: { seasonId: season.id, slot: matchup.slot },
+          });
     const existing = await prisma.participantPick.findMany({
       where: { matchupId: matchup.id },
       select: { participantId: true },
     });
     const has = new Set(existing.map((p) => p.participantId));
-    const data = bracketPicks
+    const data = source
       .filter((p) => !has.has(p.participantId))
       .map((p) => ({
         participantId: p.participantId,
@@ -140,18 +147,14 @@ export const syncPlayoffPicks = async () => {
       }));
     if (data.length) {
       const result = await prisma.participantPick.createMany({ data });
-      created += result.count;
+      if (matchup.slot === "F") championshipCreated += result.count;
+      else created += result.count;
     }
   }
 
-  // The final is the champion pick; syncChampionship copies it onto the game
-  // an admin flagged as the championship.
-  const hasTitleGame = state.playoffMatchups.some((m) => m.isChampionship);
-  const championship = hasTitleGame ? await syncChampionship() : null;
-
   return {
     created,
-    championshipCreated: championship?.createdPicks.count ?? 0,
+    championshipCreated,
     unmappedPlayoffGames: state.playoffMatchups
       .filter((m) => !m.slot)
       .map((m) => m.name),

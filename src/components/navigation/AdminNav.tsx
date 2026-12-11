@@ -33,15 +33,20 @@ const SyncRow: React.FC<{
   title: string;
   description: string;
   mutation: SyncMutation;
-}> = ({ title, description, mutation }) => (
+  /** What happened, in plain words, after a successful run. */
+  result?: string;
+}> = ({ title, description, mutation, result }) => (
   <div className="flex items-start justify-between gap-3 py-3">
     <div className="min-w-0">
       <div className="text-sm font-medium text-ink">{title}</div>
       <div className="text-xs text-muted">{description}</div>
-      {mutation.error && (
+      {mutation.error ? (
         <div className="mt-1 text-xs text-incorrect">
           {mutation.error.message}
         </div>
+      ) : (
+        mutation.isSuccess &&
+        result && <div className="mt-1 text-xs text-ink">{result}</div>
       )}
     </div>
     <button
@@ -71,11 +76,25 @@ const SyncMenu: React.FC = () => {
   };
   const syncGames = trpc.admin.syncGames.useMutation({ onSuccess: refresh });
   const syncScores = trpc.admin.syncScores.useMutation({ onSuccess: refresh });
-  const syncChampionship = trpc.admin.syncChampionship.useMutation({
-    onSuccess: refresh,
+  const syncPlayoff = trpc.adminBracket.syncPlayoffPicks.useMutation({
+    onSuccess: () => {
+      refresh();
+      utils.adminBracket.state.invalidate();
+    },
   });
   const anyLoading =
-    syncGames.isLoading || syncScores.isLoading || syncChampionship.isLoading;
+    syncGames.isLoading || syncScores.isLoading || syncPlayoff.isLoading;
+  const playoffResult = (() => {
+    const r = syncPlayoff.data;
+    if (!r) return undefined;
+    if ("skipped" in r && r.skipped) {
+      return "Nothing to copy yet: brackets are copied once picks lock.";
+    }
+    const total = r.created + r.championshipCreated;
+    return total
+      ? `Copied ${total} bracket picks onto playoff games.`
+      : "Everything's already copied. New playoff games are picked up as they're added.";
+  })();
 
   return (
     <Popover className="relative">
@@ -100,9 +119,10 @@ const SyncMenu: React.FC = () => {
           mutation={syncScores}
         />
         <SyncRow
-          title="Championship"
-          description="Load the national title game once it's set."
-          mutation={syncChampionship}
+          title="Playoff picks"
+          description="After picks lock, copy everyone's bracket onto the real playoff games, including the title game. Also runs with every games sync."
+          mutation={syncPlayoff}
+          result={playoffResult}
         />
       </PopoverPanel>
     </Popover>
