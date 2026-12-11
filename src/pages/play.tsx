@@ -1,5 +1,6 @@
 import { type NextPage } from "next";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import React, { useEffect, useState } from "react";
 
 import HeadMetadata from "components/HeadMetadata";
@@ -19,41 +20,71 @@ type SaveState = "saving" | "saved" | "error";
 
 /* ---------------------------------------------------------------- Sign in */
 
-const EmailStep: React.FC<{ onToken: (token: string) => void }> = ({
-  onToken,
-}) => {
-  const [email, setEmail] = useState("");
+const EmailStep: React.FC<{
+  onToken: (token: string) => void;
+  initialEmail?: string;
+}> = ({ onToken, initialEmail }) => {
+  const [email, setEmail] = useState(initialEmail ?? "");
   const [name, setName] = useState("");
   const [needsName, setNeedsName] = useState(false);
-  const identify = trpc.entry.identify.useMutation({
-    onSuccess: (result) => {
-      if (result.status === "needs-name") {
-        setNeedsName(true);
-        return;
+  const identify = trpc.entry.identify.useMutation();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const submit = React.useCallback(
+    async (emailToUse: string, nameToUse?: string) => {
+      setPending(true);
+      setError(undefined);
+      try {
+        const result = await identify.mutateAsync({
+          email: emailToUse,
+          name: nameToUse,
+        });
+        if (result.status === "needs-name") {
+          setNeedsName(true);
+        } else {
+          onToken(result.token);
+        }
+      } catch (e) {
+        setError(
+          e instanceof Error ? e.message : "Something went wrong. Try again."
+        );
+      } finally {
+        setPending(false);
       }
-      onToken(result.token);
     },
-  });
+    // mutateAsync is stable; onToken comes from the page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onToken]
+  );
+
+  // Links from the invite email carry ?email=..., so skip straight ahead.
+  const autoSubmitted = React.useRef(false);
+  useEffect(() => {
+    if (initialEmail && !autoSubmitted.current) {
+      autoSubmitted.current = true;
+      submit(initialEmail);
+    }
+  }, [initialEmail, submit]);
 
   return (
     <form
-      className="mx-auto mt-8 flex max-w-md flex-col space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
+      className="mx-auto mt-8 flex max-w-md flex-col space-y-4 rounded-xl border border-line bg-white p-6 shadow-card"
       onSubmit={(e) => {
         e.preventDefault();
-        identify.mutate({
-          email,
-          name: needsName ? name : undefined,
-        });
+        submit(email, needsName ? name : undefined);
       }}
     >
       <div>
-        <h1 className="text-2xl font-semibold">Make your bowl picks</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-semibold text-primary">
+          Make your bowl picks
+        </h1>
+        <p className="mt-1 text-sm text-muted">
           No account or password. Just your email, so we can keep track of your
           picks.
         </p>
       </div>
-      <label className="flex flex-col text-sm font-medium text-slate-700">
+      <label className="flex flex-col text-sm font-medium text-ink">
         Email
         <input
           type="email"
@@ -64,12 +95,12 @@ const EmailStep: React.FC<{ onToken: (token: string) => void }> = ({
           value={email}
           disabled={needsName}
           onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 rounded border border-slate-300 px-3 py-2 text-base font-normal"
+          className="mt-1 rounded-lg border border-line px-3 py-2.5 text-base font-normal"
           placeholder="you@example.com"
         />
       </label>
       {needsName && (
-        <label className="flex flex-col text-sm font-medium text-slate-700">
+        <label className="flex flex-col text-sm font-medium text-ink">
           Looks like you&apos;re new. What name should we show on the standings?
           <input
             type="text"
@@ -79,29 +110,23 @@ const EmailStep: React.FC<{ onToken: (token: string) => void }> = ({
             maxLength={60}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-1 rounded border border-slate-300 px-3 py-2 text-base font-normal"
+            className="mt-1 rounded-lg border border-line px-3 py-2.5 text-base font-normal"
             placeholder="First and last name"
           />
         </label>
       )}
-      {identify.error && (
-        <p className="text-sm text-red-600">{identify.error.message}</p>
-      )}
+      {error && <p className="text-sm text-incorrect">{error}</p>}
       <button
         type="submit"
-        disabled={identify.isLoading}
-        className="rounded bg-blue-600 py-2.5 font-medium text-white disabled:opacity-60"
+        disabled={pending}
+        className="rounded-lg bg-primary py-2.5 font-medium text-white disabled:opacity-60"
       >
-        {identify.isLoading
-          ? "One sec..."
-          : needsName
-          ? "Join the pool"
-          : "Continue"}
+        {pending ? "One sec..." : needsName ? "Join the pool" : "Continue"}
       </button>
       {needsName && (
         <button
           type="button"
-          className="text-sm text-slate-500 underline"
+          className="text-sm text-muted underline"
           onClick={() => setNeedsName(false)}
         >
           Use a different email
@@ -127,15 +152,15 @@ const TeamButton: React.FC<{
     disabled={locked}
     aria-pressed={selected}
     onClick={onPick}
-    className={`flex min-h-[56px] flex-1 items-center gap-2 rounded-md border-2 px-2 py-2 text-left transition-colors active:scale-[0.98] ${
+    className={`flex min-h-[56px] flex-1 items-center gap-2 rounded-lg border-2 px-2 py-2 text-left transition-colors active:scale-[0.98] ${
       selected
         ? result === "lost"
-          ? "border-red-400 bg-red-50"
+          ? "border-incorrect/60 bg-incorrect/5"
           : result === "won"
-          ? "border-green-600 bg-green-50"
-          : "border-blue-600 bg-blue-50"
-        : "border-slate-200 bg-white"
-    } ${locked ? "cursor-default" : "hover:border-slate-400"} ${
+          ? "border-correct bg-correct/5"
+          : "border-primary bg-primary/5"
+        : "border-line bg-white"
+    } ${locked ? "cursor-default" : "hover:border-primary/40"} ${
       locked && !selected ? "opacity-60" : ""
     }`}
   >
@@ -144,7 +169,7 @@ const TeamButton: React.FC<{
       <span className="text-sm font-medium leading-tight">{team.name}</span>
       <span
         className={`text-xs ${
-          selected ? "font-semibold text-blue-700" : "text-slate-500"
+          selected ? "font-semibold text-primary" : "text-muted"
         }`}
       >
         {points ?? "?"} pts
@@ -153,7 +178,7 @@ const TeamButton: React.FC<{
     {score !== undefined && score !== null && (
       <span
         className={`text-base tabular-nums ${
-          result === "won" ? "font-bold" : "text-slate-500"
+          result === "won" ? "font-bold" : "text-muted"
         }`}
       >
         {score}
@@ -167,16 +192,16 @@ const SaveBadge: React.FC<{ state?: SaveState; locked: boolean }> = ({
   locked,
 }) => {
   if (state === "saving") {
-    return <span className="text-xs text-slate-400">Saving...</span>;
+    return <span className="text-xs text-muted/70">Saving...</span>;
   }
   if (state === "saved") {
-    return <span className="text-xs font-medium text-green-600">✓ Saved</span>;
+    return <span className="text-xs font-medium text-correct">✓ Saved</span>;
   }
   if (state === "error") {
-    return <span className="text-xs text-red-600">Not saved</span>;
+    return <span className="text-xs text-incorrect">Not saved</span>;
   }
   if (locked) {
-    return <span className="text-xs text-slate-400">🔒 Locked</span>;
+    return <span className="text-xs text-muted/70">🔒 Locked</span>;
   }
   return null;
 };
@@ -200,8 +225,8 @@ const GameCard: React.FC<{
   return (
     <li
       id={`game-${game.id}`}
-      className={`rounded-lg border bg-white p-3 shadow-sm ${
-        !pickedTeamId && !game.locked ? "border-amber-300" : "border-slate-200"
+      className={`rounded-xl border bg-white p-3 shadow-card ${
+        !pickedTeamId && !game.locked ? "border-brand/40" : "border-line"
       }`}
     >
       <div className="mb-2 flex items-start justify-between gap-2">
@@ -209,16 +234,16 @@ const GameCard: React.FC<{
           <div className="truncate font-semibold leading-tight">
             {game.name}
           </div>
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-muted">
             {formatTime(game.startDate)}
             {game.tvChannel && ` · ${game.tvChannel}`}
           </div>
         </div>
         <div className="shrink-0 pt-0.5">
-          {!pickedTeamId && !game.locked && !saveState ? (
-            <span className="text-xs font-medium text-amber-600">
-              Needs pick
-            </span>
+          {!pickedTeamId && game.locked ? (
+            <span className="text-xs text-muted/70">Missed</span>
+          ) : !pickedTeamId && !game.locked && !saveState ? (
+            <span className="text-xs font-medium text-brand">Needs pick</span>
           ) : (
             <SaveBadge state={saveState} locked={game.locked} />
           )}
@@ -275,9 +300,9 @@ const ChampionPicker: React.FC<{
         disabled={championship.locked}
         aria-pressed={isSelected}
         onClick={() => onPick(team.id)}
-        className={`flex flex-col items-center gap-1 rounded-md border-2 px-1 py-2 text-center transition-colors ${
+        className={`flex flex-col items-center gap-1 rounded-lg border-2 px-1 py-2 text-center transition-colors ${
           isSelected
-            ? "border-blue-600 bg-blue-50"
+            ? "border-primary bg-primary/5"
             : "border-transparent bg-white"
         } ${championship.locked && !isSelected ? "opacity-50" : ""}`}
       >
@@ -286,7 +311,7 @@ const ChampionPicker: React.FC<{
           {team.name}
         </span>
         {team.eliminated && (
-          <span className="text-[10px] font-semibold uppercase text-red-600">
+          <span className="text-[10px] font-semibold uppercase text-incorrect">
             Out
           </span>
         )}
@@ -297,7 +322,7 @@ const ChampionPicker: React.FC<{
   return (
     <section
       id="champion"
-      className="scroll-mt-28 rounded-lg border border-amber-300 bg-amber-50 p-3"
+      className="scroll-mt-28 rounded-xl border border-brand/40 bg-brand/5 p-3"
     >
       <div className="flex items-baseline justify-between">
         <h2 className="font-semibold">
@@ -305,7 +330,7 @@ const ChampionPicker: React.FC<{
         </h2>
         <SaveBadge state={saveState} locked={championship.locked} />
       </div>
-      <p className="mt-1 text-xs text-slate-700">
+      <p className="mt-1 text-xs text-ink">
         Pick who wins it all.{" "}
         {championship.locksAt &&
           `Locks when the first bowl kicks off (${formatTime(
@@ -318,15 +343,15 @@ const ChampionPicker: React.FC<{
         <p className="mt-2 text-sm">
           Your champion: <strong>{selected.name}</strong>
           {selected.eliminated ? (
-            <span className="text-red-600"> (eliminated, 0 pts)</span>
+            <span className="text-incorrect"> (eliminated, 0 pts)</span>
           ) : championship.locked ? (
-            <span className="text-green-700"> (still alive)</span>
+            <span className="text-correct"> (still alive)</span>
           ) : null}
         </p>
       )}
       {playoffTeams.length > 0 && (
         <>
-          <h3 className="mt-3 mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <h3 className="mt-3 mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
             Playoff teams
           </h3>
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
@@ -339,7 +364,7 @@ const ChampionPicker: React.FC<{
           className="mt-3"
           open={playoffTeams.length === 0 || selectedIsOther}
         >
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted">
             {playoffTeams.length > 0
               ? `Other teams (${otherTeams.length})`
               : `All teams (${otherTeams.length})`}
@@ -373,8 +398,8 @@ const PlayoffSection: React.FC<{
   return (
     <section id="playoff" className="mt-6 scroll-mt-28">
       <h2 className="text-lg font-semibold">College Football Playoff</h2>
-      <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-slate-700">
-        <p className="font-semibold text-slate-900">How playoff picks work</p>
+      <div className="mt-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-ink">
+        <p className="font-semibold text-ink">How playoff picks work</p>
         <ul className="mt-1 list-disc space-y-1 pl-5">
           <li>
             Each playoff game is its own pick, worth the points shown, just like
@@ -402,7 +427,7 @@ const PlayoffSection: React.FC<{
         const previous = rounds[i - 1]?.label;
         return (
           <div key={round} className="mt-4">
-            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
+            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
               {label}
             </h3>
             <ul className="space-y-2">
@@ -410,7 +435,7 @@ const PlayoffSection: React.FC<{
               {Array.from({ length: missing }).map((_, j) => (
                 <li
                   key={`${round}-tbd-${j}`}
-                  className="rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-500"
+                  className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted"
                 >
                   {previous
                     ? `Matchup set after the ${previous.toLowerCase()}. Check back to pick.`
@@ -423,10 +448,10 @@ const PlayoffSection: React.FC<{
       })}
 
       <div className="mt-4">
-        <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
+        <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
           National Championship
         </h3>
-        <div className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+        <div className="flex items-center gap-3 rounded-xl border border-brand/40 bg-brand/5 p-3">
           {champion ? (
             <TeamLogo team={champion} size={32} />
           ) : (
@@ -438,7 +463,7 @@ const PlayoffSection: React.FC<{
               {championship.titleGame &&
                 ` · ${formatTime(championship.titleGame.startDate)}`}
             </div>
-            <div className="text-slate-700">
+            <div className="text-ink">
               {champion ? (
                 <>
                   Your pick: <strong>{champion.name}</strong> (
@@ -494,7 +519,7 @@ const PicksScreen: React.FC<{ token: string; onSignOut: () => void }> = ({
   }
   if (!data) {
     return (
-      <p className="mt-8 text-center text-red-600">
+      <p className="mt-8 text-center text-incorrect">
         {error?.message ?? "Something went wrong loading your picks."}
       </p>
     );
@@ -580,38 +605,42 @@ const PicksScreen: React.FC<{ token: string; onSignOut: () => void }> = ({
     <div className="mx-auto max-w-2xl px-3 pb-24 sm:px-4">
       <div className="mt-4 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold sm:text-2xl">
-            {data.participant.name}&apos;s picks
+          <h1 className="truncate text-2xl font-semibold text-primary sm:text-3xl">
+            {data.participant.name}
           </h1>
-          <p className="truncate text-xs text-slate-500 sm:text-sm">
-            {data.season.displayName} · {data.participant.email} ·{" "}
-            <button className="underline" onClick={onSignOut}>
+          <p className="text-sm font-medium text-[#4c5563]">
+            {data.season.displayName} Picks
+          </p>
+          <p className="flex min-w-0 gap-1 text-xs text-muted sm:text-sm">
+            <span className="truncate">{data.participant.email}</span>
+            <span aria-hidden>·</span>
+            <button className="shrink-0 underline" onClick={onSignOut}>
               Not you?
             </button>
           </p>
         </div>
         <Link
           href={`/user/${data.participant.id}/picks`}
-          className="shrink-0 text-xs text-blue-700 underline sm:text-sm"
+          className="shrink-0 text-xs text-primary underline sm:text-sm"
         >
           Public view
         </Link>
       </div>
 
-      <div className="sticky top-0 z-10 -mx-3 mt-3 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
+      <div className="sticky top-0 z-10 -mx-3 mt-3 border-b border-line bg-white/95 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
         <div className="flex justify-between text-sm">
           <span className="font-medium">
             {pickedCount} of {totalPicks} picks made
           </span>
-          <span className="text-slate-500">
+          <span className="text-muted">
             {missingOpen === 0
               ? "All set! Saves as you tap"
               : `${missingOpen} left`}
           </span>
         </div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-slate-200">
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-line">
           <div
-            className="h-full bg-blue-600 transition-all"
+            className="h-full bg-primary transition-all"
             style={{ width: `${(pickedCount / totalPicks) * 100}%` }}
           />
         </div>
@@ -622,19 +651,30 @@ const PicksScreen: React.FC<{ token: string; onSignOut: () => void }> = ({
               href={l.href}
               className={`whitespace-nowrap rounded-full border px-3 py-1 ${
                 l.done === l.total
-                  ? "border-green-300 bg-green-50 text-green-800"
-                  : "border-slate-300 bg-white text-slate-700"
+                  ? "border-correct/40 bg-correct/5 text-correct"
+                  : "border-line bg-white text-ink"
               }`}
             >
               {l.label} {l.done}/{l.total}
             </a>
           ))}
         </nav>
-        {lastError && <p className="mt-2 text-sm text-red-600">{lastError}</p>}
+        {lastError && (
+          <p className="mt-2 text-sm text-incorrect">{lastError}</p>
+        )}
       </div>
 
+      {data.games.length > 0 && missingOpen === 0 && (
+        <div className="mt-4 rounded-xl border border-correct/30 bg-correct/5 p-3 text-sm text-ink">
+          <strong className="text-correct">You&apos;re all set!</strong> Your
+          picks are saved, and you can change any of them until kickoff.
+          {playoffGames.length > 0 &&
+            " Come back to this same link after each playoff round to pick the next games."}
+        </div>
+      )}
+
       {data.games.length === 0 ? (
-        <p className="mt-8 text-center text-slate-500">
+        <p className="mt-8 text-center text-muted">
           The bowl matchups aren&apos;t in yet. Check back soon!
         </p>
       ) : (
@@ -670,12 +710,27 @@ const PicksScreen: React.FC<{ token: string; onSignOut: () => void }> = ({
 /* ------------------------------------------------------------------ Page */
 
 const PlayPage: NextPage = () => {
+  const router = useRouter();
   // undefined = not read from localStorage yet; null = signed out
   const [token, setToken] = useState<string | null | undefined>(undefined);
+  const [linkEmail, setLinkEmail] = useState<string>();
 
   useEffect(() => {
-    setToken(window.localStorage.getItem(TOKEN_KEY));
-  }, []);
+    if (!router.isReady) return;
+    const emailParam = router.query.email;
+    if (typeof emailParam === "string" && emailParam.includes("@")) {
+      // A personal invite link always wins, so a shared device switches to
+      // whoever's link was opened. Drop it from the URL afterwards.
+      window.localStorage.removeItem(TOKEN_KEY);
+      setLinkEmail(emailParam);
+      setToken(null);
+      router.replace("/play", undefined, { shallow: true });
+      return;
+    }
+    setToken((current) =>
+      current === undefined ? window.localStorage.getItem(TOKEN_KEY) : current
+    );
+  }, [router]);
 
   const saveToken = (t: string) => {
     window.localStorage.setItem(TOKEN_KEY, t);
@@ -689,13 +744,13 @@ const PlayPage: NextPage = () => {
   return (
     <>
       <HeadMetadata />
-      <main className="min-h-screen bg-slate-50">
+      <main className="min-h-screen bg-white">
         <Nav />
         {token === undefined ? null : token ? (
           <PicksScreen token={token} onSignOut={signOut} />
         ) : (
           <div className="px-4">
-            <EmailStep onToken={saveToken} />
+            <EmailStep onToken={saveToken} initialEmail={linkEmail} />
           </div>
         )}
       </main>

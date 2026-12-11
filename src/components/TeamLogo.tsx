@@ -31,7 +31,7 @@ const TeamLogo: React.FC<TeamLogoProps> = ({ team, size = 20, className }) => {
     return (
       <span
         aria-hidden
-        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-slate-200 font-semibold text-slate-600 ${
+        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-header-bg font-semibold text-muted ring-1 ring-line ${
           className ?? ""
         }`}
         style={{ width: size, height: size, fontSize: size * 0.38 }}

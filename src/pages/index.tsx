@@ -1,4 +1,5 @@
 import { type NextPage } from "next";
+import Link from "next/link";
 
 import styles from "../styles/Home.module.scss";
 import Nav from "components/navigation/Nav";
@@ -14,6 +15,14 @@ const Home: NextPage = () => {
       <main>
         <Nav />
         <BigLogoHeader />
+        <div className="mb-6 flex justify-center px-4">
+          <Link
+            href="/play"
+            className="rounded-xl bg-primary px-5 py-3 font-semibold text-white shadow-card"
+          >
+            🏈 Make your picks
+          </Link>
+        </div>
         <section className={styles["individual-standings"]}>
           <Table />
         </section>
