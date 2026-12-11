@@ -26,7 +26,21 @@
         "id": "202",
         "location": "Tulsa"
        },
-       "score": "0"
+       "score": "0",
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "overall",
+         "type": "total",
+         "summary": "7-5"
+        },
+        {
+         "name": "Home",
+         "abbreviation": "Home",
+         "type": "homerecord",
+         "summary": "4-2"
+        }
+       ]
       },
       {
        "homeAway": "away",
@@ -34,7 +48,21 @@
         "id": "338",
         "location": "Kennesaw State"
        },
-       "score": "0"
+       "score": "0",
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "overall",
+         "type": "total",
+         "summary": "6-6"
+        },
+        {
+         "name": "Home",
+         "abbreviation": "Home",
+         "type": "homerecord",
+         "summary": "3-3"
+        }
+       ]
       }
      ],
      "odds": [

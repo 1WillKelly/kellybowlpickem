@@ -151,6 +151,15 @@ const EmailStep: React.FC<{
 
 /* ------------------------------------------------------------ Pick cards */
 
+// The names people actually use, short enough for a phone
+const CONFERENCE_SHORT: Record<string, string> = {
+  "American Athletic": "American",
+  "Conference USA": "CUSA",
+  "Mid-American": "MAC",
+  "FBS Independents": "Independent",
+};
+const shortConference = (c: string) => CONFERENCE_SHORT[c] ?? c;
+
 // One team per row, so names, spreads and points each have room on a
 // small phone: [logo] Name (-7.5) / conference ............ 9.5 pts
 const TeamButton: React.FC<{
@@ -158,12 +167,24 @@ const TeamButton: React.FC<{
   points: number | null;
   /** Only the favorite's, e.g. "-7.5". */
   spread: string | null;
+  /** Season record going in, e.g. "7-5". */
+  record: string | null;
   selected: boolean;
   locked: boolean;
   result?: "won" | "lost";
   score?: number | null;
   onPick: () => void;
-}> = ({ team, points, spread, selected, locked, result, score, onPick }) => (
+}> = ({
+  team,
+  points,
+  spread,
+  record,
+  selected,
+  locked,
+  result,
+  score,
+  onPick,
+}) => (
   <button
     type="button"
     disabled={locked}
@@ -189,8 +210,18 @@ const TeamButton: React.FC<{
           <span className="ml-1 font-normal text-muted">({spread})</span>
         )}
       </span>
-      {team.conference && (
-        <span className="truncate text-xs text-muted">{team.conference}</span>
+      {(record || team.conference) && (
+        <span className="mt-1 flex min-w-0 items-center gap-1 text-xs leading-none text-muted">
+          {record && <span className="shrink-0">{record}</span>}
+          {record && team.conference && (
+            <span aria-hidden className="text-muted/40">
+              ·
+            </span>
+          )}
+          {team.conference && (
+            <span className="truncate">{shortConference(team.conference)}</span>
+          )}
+        </span>
       )}
     </span>
     {score !== undefined && score !== null && (
@@ -203,7 +234,7 @@ const TeamButton: React.FC<{
       </span>
     )}
     <span
-      className={`w-16 shrink-0 text-right text-sm font-semibold tabular-nums ${
+      className={`shrink-0 whitespace-nowrap text-right text-sm font-semibold tabular-nums ${
         selected ? "text-primary" : "text-primary/70"
       }`}
     >
@@ -286,6 +317,7 @@ const GameCard: React.FC<{
         {[
           {
             team: game.awayTeam,
+            record: game.awayRecord,
             points: game.awayPointValue,
             score: game.awayScore,
             // Positive means the away team is favored.
@@ -294,6 +326,7 @@ const GameCard: React.FC<{
           },
           {
             team: game.homeTeam,
+            record: game.homeRecord,
             points: game.homePointValue,
             score: game.homeScore,
             favoredBy: game.homeSpread === null ? null : -game.homeSpread,
@@ -308,10 +341,11 @@ const GameCard: React.FC<{
               ? a.points - b.points
               : 0
           )
-          .map(({ team, points, score, spread, favoredBy }) => (
+          .map(({ team, record, points, score, spread, favoredBy }) => (
             <TeamButton
               key={team.id}
               team={team}
+              record={record}
               points={points}
               // Only the favorite's spread: the underdog's is the same number
               spread={favoredBy !== null && favoredBy > 0 ? spread : null}

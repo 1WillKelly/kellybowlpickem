@@ -145,6 +145,8 @@ export const entryRouter = router({
             homeSpread: g.homeSpread,
             liveState: g.liveState,
             liveDetail: g.liveDetail,
+            homeRecord: g.homeRecord,
+            awayRecord: g.awayRecord,
             homeTeam: g.homeTeam,
             awayTeam: g.awayTeam,
             homePointValue: g.homePointValue,
