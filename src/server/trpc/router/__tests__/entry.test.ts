@@ -238,6 +238,35 @@ describe("bracket", () => {
     }
   });
 
+  test("first-round points set on the real game show on the bracket", async () => {
+    const season = await getSeason();
+    const game = await prisma.footballMatchup.create({
+      data: {
+        apiId: `cfp-points-${Date.now()}`,
+        name: "College Football Playoff First Round Game",
+        startDate: new Date(Date.now() + DAY),
+        week: 1,
+        seasonType: "postseason",
+        seasonId: season.id,
+        homeTeamId: team(8),
+        awayTeamId: team(9),
+        homePointValue: 9.5,
+        awayPointValue: 12,
+        completed: false,
+      },
+    });
+    try {
+      const entry = await caller.entry.myEntry({ token });
+      expect(entry.bracket.points.FR1).toEqual({
+        [team(8)]: 9.5,
+        [team(9)]: 12,
+      });
+      expect(entry.bracket.points.QF1).toBeUndefined();
+    } finally {
+      await prisma.footballMatchup.delete({ where: { id: game.id } });
+    }
+  });
+
   test("playoff games can't be picked one by one", async () => {
     const season = await getSeason();
     const game = await prisma.footballMatchup.create({

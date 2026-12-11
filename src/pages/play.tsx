@@ -372,8 +372,10 @@ const BracketTeamButton: React.FC<{
   locked: boolean;
   result?: "won" | "lost";
   eliminated: boolean;
+  /** Points for picking this team in this game, once an admin sets them. */
+  points?: number;
   onPick: () => void;
-}> = ({ team, selected, locked, result, eliminated, onPick }) => (
+}> = ({ team, selected, locked, result, eliminated, points, onPick }) => (
   <button
     type="button"
     disabled={locked}
@@ -404,6 +406,15 @@ const BracketTeamButton: React.FC<{
     </span>
     {result === "won" && (
       <span className="text-xs font-semibold text-correct">W</span>
+    )}
+    {points !== undefined && (
+      <span
+        className={`shrink-0 whitespace-nowrap pr-1 text-right text-sm font-semibold tabular-nums ${
+          selected ? "text-primary" : "text-primary/70"
+        }`}
+      >
+        {points} pts
+      </span>
     )}
   </button>
 );
@@ -469,6 +480,7 @@ const BracketSlotCard: React.FC<{
               selected={picked === team.id}
               locked={bracket.locked}
               eliminated={bracket.eliminated.includes(team.id)}
+              points={bracket.points[slot]?.[team.id]}
               result={
                 result
                   ? result.winnerTeamId === team.id
