@@ -9,6 +9,7 @@ import {
 } from "server/entry-token";
 import { prisma } from "server/db/client";
 import { getSeason } from "server/sync/season";
+import { playoffRound } from "utils/playoff";
 import { router, publicProcedure } from "../trpc";
 
 /**
@@ -49,6 +50,56 @@ const seasonGames = async (seasonId: string) =>
     orderBy: { startDate: "asc" },
     include: { homeTeam: true, awayTeam: true },
   });
+
+type GameWithTeams = Awaited<ReturnType<typeof seasonGames>>[number];
+
+/**
+ * Teams that can be picked as national champion. Playoff teams come first.
+ * Once all 12 playoff teams are known only they are offered; before that
+ * (CFBD may not list bye teams' quarterfinals yet, or placeholder data) every
+ * postseason team is offered so nobody is blocked from picking a top seed.
+ */
+export const championOptions = (games: readonly GameWithTeams[]) => {
+  const playoffGames = games.filter((g) => playoffRound(g) !== null);
+  const playoffTeamIds = new Set(
+    playoffGames
+      .filter((g) => playoffRound(g) !== "championship")
+      .flatMap((g) => [g.homeTeamId, g.awayTeamId])
+  );
+  const fullFieldKnown = playoffTeamIds.size >= 12;
+  // Title-game teams always also played a semifinal, so skipping the title
+  // game only drops placeholder teams that exist nowhere else.
+  const teams = new Map(
+    games
+      .filter((g) => playoffRound(g) !== "championship")
+      .flatMap((g) => [
+        [g.homeTeam.id, g.homeTeam],
+        [g.awayTeam.id, g.awayTeam],
+      ])
+  );
+  // A team that lost any completed playoff game is out.
+  const eliminated = new Set(
+    playoffGames
+      .filter(
+        (g) => g.completed && g.homeScore !== null && g.awayScore !== null
+      )
+      .map((g) =>
+        (g.homeScore ?? 0) > (g.awayScore ?? 0) ? g.awayTeamId : g.homeTeamId
+      )
+  );
+  return [...teams.values()]
+    .map((team) => ({
+      ...team,
+      inPlayoff: playoffTeamIds.has(team.id),
+      eliminated: eliminated.has(team.id),
+    }))
+    .filter((team) => !fullFieldKnown || team.inPlayoff)
+    .sort(
+      (a, b) =>
+        Number(b.inPlayoff) - Number(a.inPlayoff) ||
+        a.name.localeCompare(b.name)
+    );
+};
 
 export const entryRouter = router({
   /**
@@ -117,16 +168,7 @@ export const entryRouter = router({
         }),
       ]);
 
-      // Any team playing this postseason can be picked to win it all.
-      const teamsById = new Map(
-        games.flatMap((g) => [
-          [g.homeTeam.id, g.homeTeam],
-          [g.awayTeam.id, g.awayTeam],
-        ])
-      );
-      const championshipOptions = [...teamsById.values()].sort((a, b) =>
-        a.name.localeCompare(b.name)
-      );
+      const titleGame = games.find((g) => playoffRound(g) === "championship");
 
       return {
         season: { displayName: season.displayName },
@@ -146,11 +188,22 @@ export const entryRouter = router({
             awayTeam: g.awayTeam,
             homePointValue: g.homePointValue,
             awayPointValue: g.awayPointValue,
+            completed: g.completed,
+            homeScore: g.homeScore,
+            awayScore: g.awayScore,
+            round: playoffRound(g),
             locked: isGameLocked(g, kickoff, now),
           })),
         picks: Object.fromEntries(picks.map((p) => [p.matchupId, p.teamId])),
         championship: {
-          options: championshipOptions,
+          options: championOptions(games),
+          titleGame: titleGame
+            ? {
+                startDate: titleGame.startDate,
+                homeTeam: titleGame.homeTeam,
+                awayTeam: titleGame.awayTeam,
+              }
+            : null,
           teamId: championshipPick?.teamId ?? null,
           locked: kickoff !== null && now >= kickoff,
           locksAt: kickoff,
@@ -223,13 +276,13 @@ export const entryRouter = router({
           message: "Championship picks locked when the first bowl kicked off",
         });
       }
-      const validTeam = games.some(
-        (g) => g.homeTeamId === input.teamId || g.awayTeamId === input.teamId
+      const validTeam = championOptions(games).some(
+        (t) => t.id === input.teamId
       );
       if (!validTeam) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "That team isn't in this postseason",
+          message: "That team isn't in the playoff",
         });
       }
 

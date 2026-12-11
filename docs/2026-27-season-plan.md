@@ -48,6 +48,24 @@ The flow at `/play` ("Make Picks" in the nav):
    `ParticipantChampionshipPick` tables, so settling, standings, streaks and the
    public picks pages all work unchanged.
 
+### Playoff clarity and logos (done on this branch)
+
+- `/play` is one scrolling list, built for phones first. A sticky header shows
+  overall progress, with jump chips for Champ, Bowls and Playoff.
+- The national champion pick is a grid of team logos: playoff teams first,
+  with other teams behind an "Other teams" toggle until all 12 playoff teams
+  are known. It says plainly that this pick also counts as your title-game
+  pick.
+- The College Football Playoff section is grouped by round (First Round,
+  Quarterfinals, Semifinals, Title). A short "How playoff picks work" box sits
+  at the top. Rounds that aren't set yet show "Matchup set after the ... Check
+  back to pick." Playoff rounds are detected from game names
+  (`src/utils/playoff.ts`).
+- Logos come from one shared `TeamLogo` component, used on every page. The
+  order is: the CFBD logo, then ESPN's logo CDN by team id (covers FCS teams
+  like those in the Celebration Bowl), then an initials badge. `next.config`
+  now allows `https` ESPN logos as well as `http`.
+
 **Known trade-off:** with email only, anyone who knows someone's email can
 open that person's entry and change their picks. That's fine for a
 friends-and-family pool. If it becomes a problem, Phase 3 closes the gap

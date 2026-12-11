@@ -2,6 +2,7 @@ import { prisma } from "server/db/client";
 import { getSeason } from "server/sync/season";
 import { createMatchup } from "test/test-helpers";
 import { appRouter } from "../_app";
+import { championOptions } from "../entry";
 
 const caller = appRouter.createCaller({ session: null, prisma });
 
@@ -113,5 +114,60 @@ describe("self-service entry", () => {
     await expect(
       caller.entry.myEntry({ token: `${participant.id}.not-a-signature` })
     ).rejects.toThrow(/expired/);
+  });
+});
+
+describe("championOptions", () => {
+  const team = (id: string) => ({
+    id,
+    apiId: id,
+    name: `Team ${id}`,
+    conference: null,
+    logo: null,
+  });
+  const game = (name: string, home: string, away: string, extra = {}) => ({
+    id: `${home}-${away}`,
+    apiId: `${home}-${away}`,
+    name,
+    startDate: new Date(),
+    week: 1,
+    seasonType: "postseason",
+    seasonId: "s",
+    homeTeamId: home,
+    awayTeamId: away,
+    homeTeam: team(home),
+    awayTeam: team(away),
+    isChampionship: false,
+    completed: false,
+    homeScore: null,
+    awayScore: null,
+    tvChannel: null,
+    homePointValue: 10,
+    awayPointValue: 10,
+    ...extra,
+  });
+
+  test("lists playoff teams first, keeps others until the field is full", () => {
+    const options = championOptions([
+      game("Some Bowl", "b1", "b2"),
+      game("CFP First Round", "p1", "p2", {
+        completed: true,
+        homeScore: 10,
+        awayScore: 20,
+      }),
+    ]);
+    expect(options.map((t) => t.id)).toEqual(["p1", "p2", "b1", "b2"]);
+    expect(options.find((t) => t.id === "p1")?.eliminated).toBe(true);
+    expect(options.find((t) => t.id === "p2")?.eliminated).toBe(false);
+  });
+
+  test("only playoff teams once all 12 are known", () => {
+    const games = [game("Some Bowl", "b1", "b2")];
+    for (let i = 0; i < 6; i++) {
+      games.push(game("CFP Quarterfinal", `p${i}a`, `p${i}b`));
+    }
+    const options = championOptions(games);
+    expect(options).toHaveLength(12);
+    expect(options.every((t) => t.inPlayoff)).toBe(true);
   });
 });

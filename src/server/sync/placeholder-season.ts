@@ -134,6 +134,38 @@ const PLACEHOLDER_GAMES: PlaceholderGame[] = [
     awayPoints: 18,
   },
   {
+    name: "CFP First Round - Game 1",
+    dayOffset: 6,
+    hourUtc: 1,
+    tv: "TNT",
+    homePoints: 18,
+    awayPoints: 20,
+  },
+  {
+    name: "CFP First Round - Game 2",
+    dayOffset: 6,
+    hourUtc: 17,
+    tv: "ESPN",
+    homePoints: 19,
+    awayPoints: 19,
+  },
+  {
+    name: "CFP First Round - Game 3",
+    dayOffset: 7,
+    hourUtc: 21,
+    tv: "ABC",
+    homePoints: 17,
+    awayPoints: 21,
+  },
+  {
+    name: "CFP First Round - Game 4",
+    dayOffset: 7,
+    hourUtc: 1,
+    tv: "TNT",
+    homePoints: 20,
+    awayPoints: 18,
+  },
+  {
     name: "CFP Quarterfinal - Peach Bowl",
     dayOffset: 18,
     hourUtc: 1,
@@ -205,7 +237,7 @@ export const loadPlaceholderSeason = async () => {
 
   for (const game of PLACEHOLDER_GAMES) {
     const key = `${PLACEHOLDER_PREFIX}${season.year}-${slug(game.name)}`;
-    const shortName = game.name.replace(/^CFP \w+ - /, "");
+    const shortName = game.name.replace(/^CFP [\w ]+ - /, "");
     const [homeTeam, awayTeam] = await Promise.all(
       (["home", "away"] as const).map((side) =>
         prisma.footballTeam.upsert({

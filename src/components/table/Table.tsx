@@ -1,6 +1,6 @@
+import TeamLogo from "components/TeamLogo";
 import StreakDots from "components/data/StreakDots";
 import PickPossiblePoints from "components/PickPossiblePoints";
-import Image from "next/image";
 import Link from "next/link";
 import { trpc } from "utils/trpc";
 
@@ -20,14 +20,7 @@ const Table: React.FC<TableProps> = (props) => {
       const upcomingPicks = p.upcomingPicks.map((pick) => {
         return (
           <div key={pick.id} className="flex flex-row space-x-2 pr-6">
-            {pick.team.logo && (
-              <Image
-                alt={pick.team.name}
-                width={20}
-                height={20}
-                src={pick.team.logo}
-              />
-            )}
+            <TeamLogo team={pick.team} />
             <div>
               {pick.team.name} <PickPossiblePoints pick={pick} />
             </div>

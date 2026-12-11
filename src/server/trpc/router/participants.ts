@@ -71,6 +71,7 @@ export const participantsRouter = router({
                 select: {
                   name: true,
                   logo: true,
+                  apiId: true,
                 },
               },
               matchup: {

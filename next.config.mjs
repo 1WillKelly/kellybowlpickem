@@ -10,6 +10,7 @@ const config = {
   images: {
     remotePatterns: [
       { protocol: "http", hostname: "*.espncdn.com", pathname: "**" },
+      { protocol: "https", hostname: "*.espncdn.com", pathname: "**" },
     ],
   },
   reactStrictMode: true,

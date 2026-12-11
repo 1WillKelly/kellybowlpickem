@@ -6,7 +6,7 @@ import { formatTime } from "components/date-time";
 import { useState } from "react";
 import { type GameWithTeam } from "types/admin-types";
 import EditGameDialog from "components/dialog/EditGameDialog";
-import Image from "next/image";
+import TeamLogo from "components/TeamLogo";
 import { type FootballTeam } from "@prisma/client";
 import Button from "components/Button";
 
@@ -17,15 +17,7 @@ interface TeamCellProps {
 const TeamCell: React.FC<TeamCellProps> = ({ team }) => {
   return (
     <div key={team.id} className="flex flex-row items-center space-x-2">
-      {team.logo && (
-        <Image
-          alt={team.name}
-          className="rounded-full"
-          width={20}
-          height={20}
-          src={team.logo}
-        />
-      )}
+      <TeamLogo team={team} />
       <div>{team.name}</div>
     </div>
   );

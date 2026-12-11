@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 
 import FullScreenLoading from "components/FullScreenLoading";
 import Nav from "components/navigation/Nav";
+import TeamLogo from "components/TeamLogo";
 import { formatTime } from "components/date-time";
 
 import CirclePickCorrect from "assets/images/circle-pick-correct.svg";
@@ -27,14 +28,7 @@ interface PickCellProps {
 }
 
 const PickCell: React.FC<PickCellProps> = (props) => {
-  const teamLogo = props.pick.team.logo && (
-    <Image
-      alt={props.pick.team.name}
-      width={20}
-      height={20}
-      src={props.pick.team.logo}
-    />
-  );
+  const teamLogo = <TeamLogo team={props.pick.team} />;
 
   if (!props.pick.settled) {
     return (
