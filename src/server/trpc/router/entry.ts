@@ -123,6 +123,18 @@ export const entryRouter = router({
         }
       }
 
+      // Points per team for bracket slots whose real game is set: an admin
+      // enters them on the real playoff games, like any bowl.
+      const slotPoints: Partial<Record<BracketSlot, Record<string, number>>> =
+        {};
+      for (const m of bracket.playoffMatchups) {
+        if (!m.slot || m.slot === "F") continue;
+        const points: Record<string, number> = {};
+        if (m.homePointValue !== null) points[m.homeTeamId] = m.homePointValue;
+        if (m.awayPointValue !== null) points[m.awayTeamId] = m.awayPointValue;
+        slotPoints[m.slot] = points;
+      }
+
       return {
         season: { displayName: season.displayName },
         deadline: {
@@ -164,6 +176,7 @@ export const entryRouter = router({
           seeds: bracket.seededTeams,
           picks: bracketPicks,
           results,
+          points: slotPoints,
           eliminated: [...eliminated],
         },
       };
