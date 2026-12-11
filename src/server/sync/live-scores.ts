@@ -22,6 +22,8 @@ type MatchupLike = Pick<
   | "homeSpread"
   | "liveState"
   | "liveDetail"
+  | "homeRecord"
+  | "awayRecord"
 > & {
   homeTeam: { apiId: string };
   awayTeam: { apiId: string };
@@ -35,6 +37,8 @@ type MatchupUpdate = Pick<
   | "homeSpread"
   | "liveState"
   | "liveDetail"
+  | "homeRecord"
+  | "awayRecord"
 >;
 
 /**
@@ -58,6 +62,12 @@ export const liveUpdateFor = (
       ? -game.homeSpread
       : game.homeSpread;
 
+  // Records going into the game: frozen once it's over, so the bowl result
+  // doesn't change the record shown next to it.
+  const beforeFinal = game.state !== "post";
+  const homeRecord = swapped ? game.awayRecord : game.homeRecord;
+  const awayRecord = swapped ? game.homeRecord : game.awayRecord;
+
   const next: MatchupUpdate = {
     // Never un-finish a game: a settled result stays settled.
     completed: matchup.completed || game.completed,
@@ -67,6 +77,8 @@ export const liveUpdateFor = (
     homeSpread: espnSpread ?? matchup.homeSpread,
     liveState: game.state,
     liveDetail: game.detail,
+    homeRecord: (beforeFinal && homeRecord) || matchup.homeRecord,
+    awayRecord: (beforeFinal && awayRecord) || matchup.awayRecord,
   };
   // A finished game needs both scores before it can count.
   if (next.completed && (next.homeScore === null || next.awayScore === null)) {

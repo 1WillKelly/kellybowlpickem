@@ -23,6 +23,9 @@ export interface EspnGame {
   awayScore: number | null;
   /** From the home team's side, like CFBD: negative = home favored. */
   homeSpread: number | null;
+  /** Overall season records, e.g. "7-5". */
+  homeRecord: string | null;
+  awayRecord: string | null;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -51,6 +54,18 @@ export const formatLiveDetail = (status: any): string | null => {
       : `Q${period} ${clock}`;
   }
   return short;
+};
+
+/** A team's overall record ("7-5") from ESPN's competitor records. */
+export const overallRecord = (competitor: any): string | null => {
+  const records: any[] = Array.isArray(competitor?.records)
+    ? competitor.records
+    : [];
+  const summary = (records.find((r) => r?.type === "total") ?? records[0])
+    ?.summary;
+  return typeof summary === "string" && /^\d+-\d+(-\d+)?$/.test(summary)
+    ? summary
+    : null;
 };
 
 export const parseScoreboard = (json: any): EspnGame[] => {
@@ -92,6 +107,8 @@ export const parseScoreboard = (json: any): EspnGame[] => {
       homeScore: started ? num(home?.score) : null,
       awayScore: started ? num(away?.score) : null,
       homeSpread: spread,
+      homeRecord: overallRecord(home),
+      awayRecord: overallRecord(away),
     });
   }
   return games;

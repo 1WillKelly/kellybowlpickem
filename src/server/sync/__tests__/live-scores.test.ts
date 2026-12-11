@@ -15,6 +15,7 @@ const mockEspn = (game: {
   awayScore: number;
   state: "pre" | "in" | "post";
   spread?: number;
+  homeRecord?: string;
 }) => {
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
@@ -39,6 +40,9 @@ const mockEspn = (game: {
                   homeAway: "home",
                   team: { id: game.home },
                   score: String(game.homeScore),
+                  records: game.homeRecord
+                    ? [{ type: "total", summary: game.homeRecord }]
+                    : [],
                 },
                 {
                   homeAway: "away",
@@ -84,6 +88,7 @@ describe("live scores from ESPN", () => {
       awayScore: 21,
       state: "in",
       spread: 3.5,
+      homeRecord: "8-4",
     });
     expect(await syncLiveScores(season)).toMatchObject({
       updated: 1,
@@ -99,6 +104,8 @@ describe("live scores from ESPN", () => {
       liveState: "in",
       liveDetail: "Q3 7:42",
       homeSpread: -3.5,
+      // ESPN's home team is our away team
+      awayRecord: "8-4",
     });
     expect(livePickStatus(matchup.homeTeamId, live)).toBe("winning");
     expect(livePickPoints(matchup.homeTeamId, live)).toBe(32);
@@ -114,6 +121,7 @@ describe("live scores from ESPN", () => {
       homeScore: 24,
       awayScore: 28,
       state: "post",
+      homeRecord: "8-5",
     });
     expect(await syncLiveScores(season)).toMatchObject({
       updated: 1,
@@ -129,6 +137,8 @@ describe("live scores from ESPN", () => {
       liveState: "post",
       // The last line is kept after the book pulls it
       homeSpread: -3.5,
+      // The record going in, not including this game
+      awayRecord: "8-4",
     });
     expect(
       await prisma.participantPick.findUniqueOrThrow({ where: { id: pick.id } })

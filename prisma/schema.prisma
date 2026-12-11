@@ -126,6 +126,9 @@ model FootballMatchup {
   // ("Q3 7:42", "Halftime", "Final"). Null until ESPN has been checked.
   liveState  String?
   liveDetail String?
+  // Season records going into the game ("7-5"), from ESPN
+  homeRecord String?
+  awayRecord String?
 
   // How many points a participant gets for correctly predicting
   homePointValue   Float?

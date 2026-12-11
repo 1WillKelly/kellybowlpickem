@@ -14,6 +14,8 @@ describe("ESPN scoreboard", () => {
       homeScore: null,
       awayScore: null,
       homeSpread: -7,
+      homeRecord: "7-5",
+      awayRecord: "6-6",
     });
     expect(game?.startDate?.toISOString()).toBe("2026-12-15T22:30:00.000Z");
     // TBD teams have negative ids
