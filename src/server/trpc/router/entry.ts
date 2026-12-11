@@ -10,6 +10,13 @@ import {
 import { prisma } from "server/db/client";
 import { getSeason } from "server/sync/season";
 import { playoffRound } from "utils/playoff";
+import {
+  BRACKET_SLOTS,
+  type BracketSlot,
+  prunePicks,
+  slotTeams,
+} from "utils/bracket";
+import { getBracketState, getParticipantBracket } from "server/sync/bracket";
 import { router, publicProcedure } from "../trpc";
 
 /**
@@ -50,56 +57,6 @@ const seasonGames = async (seasonId: string) =>
     orderBy: { startDate: "asc" },
     include: { homeTeam: true, awayTeam: true },
   });
-
-type GameWithTeams = Awaited<ReturnType<typeof seasonGames>>[number];
-
-/**
- * Teams that can be picked as national champion. Playoff teams come first.
- * Once all 12 playoff teams are known only they are offered; before that
- * (CFBD may not list bye teams' quarterfinals yet, or placeholder data) every
- * postseason team is offered so nobody is blocked from picking a top seed.
- */
-export const championOptions = (games: readonly GameWithTeams[]) => {
-  const playoffGames = games.filter((g) => playoffRound(g) !== null);
-  const playoffTeamIds = new Set(
-    playoffGames
-      .filter((g) => playoffRound(g) !== "championship")
-      .flatMap((g) => [g.homeTeamId, g.awayTeamId])
-  );
-  const fullFieldKnown = playoffTeamIds.size >= 12;
-  // Title-game teams always also played a semifinal, so skipping the title
-  // game only drops placeholder teams that exist nowhere else.
-  const teams = new Map(
-    games
-      .filter((g) => playoffRound(g) !== "championship")
-      .flatMap((g) => [
-        [g.homeTeam.id, g.homeTeam],
-        [g.awayTeam.id, g.awayTeam],
-      ])
-  );
-  // A team that lost any completed playoff game is out.
-  const eliminated = new Set(
-    playoffGames
-      .filter(
-        (g) => g.completed && g.homeScore !== null && g.awayScore !== null
-      )
-      .map((g) =>
-        (g.homeScore ?? 0) > (g.awayScore ?? 0) ? g.awayTeamId : g.homeTeamId
-      )
-  );
-  return [...teams.values()]
-    .map((team) => ({
-      ...team,
-      inPlayoff: playoffTeamIds.has(team.id),
-      eliminated: eliminated.has(team.id),
-    }))
-    .filter((team) => !fullFieldKnown || team.inPlayoff)
-    .sort(
-      (a, b) =>
-        Number(b.inPlayoff) - Number(a.inPlayoff) ||
-        a.name.localeCompare(b.name)
-    );
-};
 
 export const entryRouter = router({
   /**
@@ -155,20 +112,33 @@ export const entryRouter = router({
       const kickoff = firstKickoff(games);
       const now = new Date();
 
-      const [picks, championshipPick] = await Promise.all([
+      const [picks, bracketPicks, bracket] = await Promise.all([
         prisma.participantPick.findMany({
           where: { participantId, seasonId: season.id },
           select: { matchupId: true, teamId: true },
         }),
-        prisma.participantChampionshipPick.findUnique({
-          where: {
-            participantId_seasonId: { participantId, seasonId: season.id },
-          },
-          select: { teamId: true },
-        }),
+        getParticipantBracket(participantId, season.id),
+        getBracketState(season, now),
       ]);
 
-      const titleGame = games.find((g) => playoffRound(g) === "championship");
+      // Results for bracket slots whose real game has been played.
+      const results: Partial<
+        Record<BracketSlot, { winnerTeamId: string; teamIds: string[] }>
+      > = {};
+      const eliminated = new Set<string>();
+      for (const m of bracket.playoffMatchups) {
+        if (!m.completed || m.homeScore === null || m.awayScore === null) {
+          continue;
+        }
+        const homeWon = m.homeScore > m.awayScore;
+        eliminated.add(homeWon ? m.awayTeamId : m.homeTeamId);
+        if (m.slot) {
+          results[m.slot] = {
+            winnerTeamId: homeWon ? m.homeTeamId : m.awayTeamId,
+            teamIds: [m.homeTeamId, m.awayTeamId],
+          };
+        }
+      }
 
       return {
         season: { displayName: season.displayName },
@@ -177,8 +147,9 @@ export const entryRouter = router({
           name: participant.name,
           email: participant.email,
         },
+        // Bowl games are picked one by one; playoff games come from the bracket.
         games: games
-          .filter((g) => !g.isChampionship)
+          .filter((g) => playoffRound(g) === null)
           .map((g) => ({
             id: g.id,
             name: g.name,
@@ -191,22 +162,17 @@ export const entryRouter = router({
             completed: g.completed,
             homeScore: g.homeScore,
             awayScore: g.awayScore,
-            round: playoffRound(g),
             locked: isGameLocked(g, kickoff, now),
           })),
         picks: Object.fromEntries(picks.map((p) => [p.matchupId, p.teamId])),
-        championship: {
-          options: championOptions(games),
-          titleGame: titleGame
-            ? {
-                startDate: titleGame.startDate,
-                homeTeam: titleGame.homeTeam,
-                awayTeam: titleGame.awayTeam,
-              }
-            : null,
-          teamId: championshipPick?.teamId ?? null,
-          locked: kickoff !== null && now >= kickoff,
-          locksAt: kickoff,
+        bracket: {
+          ready: bracket.ready,
+          lockAt: bracket.lockAt,
+          locked: bracket.locked,
+          seeds: bracket.seededTeams,
+          picks: bracketPicks,
+          results,
+          eliminated: [...eliminated],
         },
       };
     }),
@@ -225,8 +191,14 @@ export const entryRouter = router({
       const game = await prisma.footballMatchup.findFirst({
         where: { id: input.matchupId, seasonId: season.id },
       });
-      if (!game || game.isChampionship) {
+      if (!game) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Game not found" });
+      }
+      if (game.isChampionship || playoffRound(game) !== null) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Playoff games are picked in your bracket",
+        });
       }
       if (
         input.teamId !== game.homeTeamId &&
@@ -263,36 +235,86 @@ export const entryRouter = router({
       return { ok: true };
     }),
 
-  saveChampionshipPick: publicProcedure
-    .input(z.object({ token: z.string(), teamId: z.string() }))
+  /**
+   * Pick the winner of one bracket slot. Later picks that depended on a
+   * different team are cleared (and reported back).
+   */
+  saveBracketPick: publicProcedure
+    .input(
+      z.object({
+        token: z.string(),
+        slot: z.enum(BRACKET_SLOTS as [BracketSlot, ...BracketSlot[]]),
+        teamId: z.string(),
+      })
+    )
     .mutation(async ({ input }) => {
       const participantId = participantIdFromToken(input.token);
       const season = await getSeason();
-      const games = await seasonGames(season.id);
-      const kickoff = firstKickoff(games);
-      if (kickoff && new Date() >= kickoff) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Championship picks locked when the first bowl kicked off",
-        });
-      }
-      const validTeam = championOptions(games).some(
-        (t) => t.id === input.teamId
-      );
-      if (!validTeam) {
+      const state = await getBracketState(season);
+      if (!state.ready) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "That team isn't in the playoff",
+          message: "The bracket opens once the playoff seeds are set",
+        });
+      }
+      if (state.locked) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Brackets locked when the playoff started",
         });
       }
 
-      await prisma.participantChampionshipPick.upsert({
-        where: {
-          participantId_seasonId: { participantId, seasonId: season.id },
-        },
-        create: { participantId, seasonId: season.id, teamId: input.teamId },
-        update: { teamId: input.teamId },
+      const current = await getParticipantBracket(participantId, season.id);
+      if (!slotTeams(input.slot, state.seeds, current).includes(input.teamId)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Pick the earlier rounds first",
+        });
+      }
+
+      const { picks, removed } = prunePicks(state.seeds, {
+        ...current,
+        [input.slot]: input.teamId,
       });
-      return { ok: true };
+
+      const seasonId = season.id;
+      await prisma.$transaction([
+        input.slot === "F"
+          ? prisma.participantChampionshipPick.upsert({
+              where: { participantId_seasonId: { participantId, seasonId } },
+              create: { participantId, seasonId, teamId: input.teamId },
+              update: { teamId: input.teamId },
+            })
+          : prisma.participantBracketPick.upsert({
+              where: {
+                participantId_seasonId_slot: {
+                  participantId,
+                  seasonId,
+                  slot: input.slot,
+                },
+              },
+              create: {
+                participantId,
+                seasonId,
+                slot: input.slot,
+                teamId: input.teamId,
+              },
+              update: { teamId: input.teamId },
+            }),
+        prisma.participantBracketPick.deleteMany({
+          where: {
+            participantId,
+            seasonId,
+            slot: { in: removed.filter((s) => s !== "F") },
+          },
+        }),
+        prisma.participantChampionshipPick.deleteMany({
+          where: removed.includes("F")
+            ? { participantId, seasonId }
+            : { id: "__none__" },
+        }),
+      ]);
+
+      return { picks, removed };
     }),
 });

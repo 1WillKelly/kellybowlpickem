@@ -10,7 +10,18 @@ import TeamLogo from "components/TeamLogo";
 import { formatTime } from "components/date-time";
 import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
 import { trpc, type RouterOutputs } from "utils/trpc";
-import { PLAYOFF_ROUNDS } from "utils/playoff";
+import {
+  BRACKET,
+  BRACKET_ROUNDS,
+  BRACKET_SLOTS,
+  type BracketPicks,
+  type BracketSlot,
+  type Seeds,
+  prunePicks,
+  slotLabel,
+  slotTeams,
+  sourceLabel,
+} from "utils/bracket";
 
 const TOKEN_KEY = "bowlpickem.entryToken";
 
@@ -278,231 +289,250 @@ const GameCard: React.FC<{
   );
 };
 
-/* ----------------------------------------------------- Champion picker */
+/* ---------------------------------------------------------------- Bracket */
 
-const ChampionPicker: React.FC<{
-  championship: Entry["championship"];
-  selectedTeamId: string;
+type Bracket = Entry["bracket"];
+type SeededTeam = Bracket["seeds"][number];
+
+const BracketTeamButton: React.FC<{
+  team: SeededTeam;
+  selected: boolean;
+  locked: boolean;
+  result?: "won" | "lost";
+  eliminated: boolean;
+  onPick: () => void;
+}> = ({ team, selected, locked, result, eliminated, onPick }) => (
+  <button
+    type="button"
+    disabled={locked}
+    aria-pressed={selected}
+    onClick={onPick}
+    className={`flex min-h-[52px] w-full items-center gap-2 rounded-lg border-2 px-2 py-1.5 text-left transition-colors active:scale-[0.98] ${
+      selected
+        ? result === "lost" || (locked && eliminated)
+          ? "border-incorrect/60 bg-incorrect/5"
+          : result === "won"
+          ? "border-correct bg-correct/5"
+          : "border-primary bg-primary/5"
+        : "border-line bg-white"
+    } ${locked ? "cursor-default" : "hover:border-primary/40"} ${
+      locked && !selected ? "opacity-60" : ""
+    }`}
+  >
+    <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted">
+      {team.seed}
+    </span>
+    <TeamLogo team={team} size={26} />
+    <span
+      className={`min-w-0 flex-1 text-sm font-medium leading-tight ${
+        selected && eliminated ? "line-through decoration-incorrect/70" : ""
+      }`}
+    >
+      {team.name}
+    </span>
+    {result === "won" && (
+      <span className="text-xs font-semibold text-correct">W</span>
+    )}
+  </button>
+);
+
+const BracketSlotCard: React.FC<{
+  slot: BracketSlot;
+  bracket: Bracket;
+  picks: BracketPicks;
   saveState?: SaveState;
-  onPick: (teamId: string) => void;
-}> = ({ championship, selectedTeamId, saveState, onPick }) => {
-  const playoffTeams = championship.options.filter((t) => t.inPlayoff);
-  const otherTeams = championship.options.filter((t) => !t.inPlayoff);
-  const selected = championship.options.find((t) => t.id === selectedTeamId);
-  const selectedIsOther = otherTeams.some((t) => t.id === selectedTeamId);
-
-  const tile = (team: typeof championship.options[number]) => {
-    const isSelected = team.id === selectedTeamId;
-    return (
-      <button
-        key={team.id}
-        type="button"
-        disabled={championship.locked}
-        aria-pressed={isSelected}
-        onClick={() => onPick(team.id)}
-        className={`flex flex-col items-center gap-1 rounded-lg border-2 px-1 py-2 text-center transition-colors ${
-          isSelected
-            ? "border-primary bg-primary/5"
-            : "border-transparent bg-white"
-        } ${championship.locked && !isSelected ? "opacity-50" : ""}`}
-      >
-        <TeamLogo team={team} size={36} />
-        <span className="text-[11px] font-medium leading-tight">
-          {team.name}
-        </span>
-        {team.eliminated && (
-          <span className="text-[10px] font-semibold uppercase text-incorrect">
-            Out
-          </span>
-        )}
-      </button>
-    );
-  };
+  onPick: (slot: BracketSlot, teamId: string) => void;
+}> = ({ slot, bracket, picks, saveState, onPick }) => {
+  const seeds: Seeds = Object.fromEntries(
+    bracket.seeds.map((t) => [t.seed, t.id])
+  );
+  const teamsById = new Map(bracket.seeds.map((t) => [t.id, t]));
+  const teamIds = slotTeams(slot, seeds, picks);
+  const picked = picks[slot];
+  const result = bracket.results[slot];
+  const isFinal = slot === "F";
+  const waitingOn = teamIds.some((id) => id === null);
 
   return (
-    <section
-      id="champion"
-      className="scroll-mt-28 rounded-xl border border-brand/40 bg-brand/5 p-3"
+    <li
+      className={`rounded-xl border bg-white p-2.5 shadow-card ${
+        isFinal
+          ? "border-brand/50 bg-brand/5"
+          : !picked && !bracket.locked && !waitingOn
+          ? "border-brand/40"
+          : "border-line"
+      }`}
     >
-      <div className="flex items-baseline justify-between">
-        <h2 className="font-semibold">
-          🏆 National Champion · {CHAMPIONSHIP_POINT_VALUE} pts
-        </h2>
-        <SaveBadge state={saveState} locked={championship.locked} />
+      <div className="mb-1.5 flex items-center justify-between px-0.5">
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+          {isFinal
+            ? `🏆 Champion · ${CHAMPIONSHIP_POINT_VALUE} pts`
+            : slotLabel(slot)}
+        </span>
+        {!picked && !bracket.locked && !waitingOn && !saveState ? (
+          <span className="text-xs font-medium text-brand">Needs pick</span>
+        ) : (
+          <SaveBadge state={saveState} locked={bracket.locked} />
+        )}
       </div>
-      <p className="mt-1 text-xs text-ink">
-        Pick who wins it all.{" "}
-        {championship.locksAt &&
-          `Locks when the first bowl kicks off (${formatTime(
-            championship.locksAt
-          )}). `}
-        This is also your pick for the title game. You don&apos;t pick that game
-        separately.
-      </p>
-      {selected && (
-        <p className="mt-2 text-sm">
-          Your champion: <strong>{selected.name}</strong>
-          {selected.eliminated ? (
-            <span className="text-incorrect"> (eliminated, 0 pts)</span>
-          ) : championship.locked ? (
-            <span className="text-correct"> (still alive)</span>
-          ) : null}
-        </p>
-      )}
-      {playoffTeams.length > 0 && (
-        <>
-          <h3 className="mt-3 mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
-            Playoff teams
-          </h3>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-            {playoffTeams.map(tile)}
-          </div>
-        </>
-      )}
-      {otherTeams.length > 0 && (
-        <details
-          className="mt-3"
-          open={playoffTeams.length === 0 || selectedIsOther}
-        >
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted">
-            {playoffTeams.length > 0
-              ? `Other teams (${otherTeams.length})`
-              : `All teams (${otherTeams.length})`}
-          </summary>
-          <div className="mt-1 grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-            {otherTeams.map(tile)}
-          </div>
-        </details>
-      )}
-    </section>
+      <div className="flex flex-col gap-1.5">
+        {teamIds.map((teamId, side) => {
+          const team = teamId ? teamsById.get(teamId) : undefined;
+          if (!team) {
+            return (
+              <div
+                key={side}
+                className="flex min-h-[52px] items-center rounded-lg border-2 border-dashed border-line px-3 text-sm text-muted"
+              >
+                {sourceLabel(slot, side as 0 | 1)}
+                {!bracket.locked && " · pick it above"}
+              </div>
+            );
+          }
+          return (
+            <BracketTeamButton
+              key={side}
+              team={team}
+              selected={picked === team.id}
+              locked={bracket.locked}
+              eliminated={bracket.eliminated.includes(team.id)}
+              result={
+                result
+                  ? result.winnerTeamId === team.id
+                    ? "won"
+                    : result.teamIds.includes(team.id)
+                    ? "lost"
+                    : undefined
+                  : undefined
+              }
+              onPick={() => onPick(slot, team.id)}
+            />
+          );
+        })}
+      </div>
+    </li>
   );
 };
 
-/* ------------------------------------------------------ Playoff section */
-
-const PlayoffSection: React.FC<{
-  games: EntryGame[];
-  championship: Entry["championship"];
-  championTeamId: string;
-  renderGame: (game: EntryGame) => React.ReactNode;
-}> = ({ games, championship, championTeamId, renderGame }) => {
-  const champion = championship.options.find((t) => t.id === championTeamId);
-  const rounds = PLAYOFF_ROUNDS.filter((r) => r.round !== "championship");
-  const title = championship.titleGame;
-  const titleMatchup =
-    title &&
-    ![title.awayTeam, title.homeTeam].some((t) => /^TBD\b/.test(t.name))
-      ? `${title.awayTeam.name} vs ${title.homeTeam.name}`
-      : null;
+const BracketSection: React.FC<{
+  bracket: Bracket;
+  picks: BracketPicks;
+  saveStates: Record<string, SaveState>;
+  notice?: string;
+  onPick: (slot: BracketSlot, teamId: string) => void;
+}> = ({ bracket, picks, saveStates, notice, onPick }) => {
+  const champion = bracket.seeds.find((t) => t.id === picks.F);
 
   return (
-    <section id="playoff" className="mt-6 scroll-mt-28">
-      <h2 className="text-lg font-semibold">College Football Playoff</h2>
-      <div className="mt-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-ink">
-        <p className="font-semibold text-ink">How playoff picks work</p>
-        <ul className="mt-1 list-disc space-y-1 pl-5">
-          <li>
-            Each playoff game is its own pick, worth the points shown, just like
-            a bowl.
-          </li>
-          <li>
-            Later rounds show up here once both teams are set.{" "}
-            <strong>Come back after each round</strong> to pick them. You can
-            pick any game until it kicks off.
-          </li>
-          <li>
-            The title game is covered by your{" "}
-            <a href="#champion" className="underline">
-              National Champion pick
-            </a>{" "}
-            ({CHAMPIONSHIP_POINT_VALUE} pts). If that team gets knocked out
-            early, those points are gone.
-          </li>
-        </ul>
+    <section id="bracket" className="mt-8 scroll-mt-28">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold">Playoff bracket</h2>
+        {bracket.lockAt && (
+          <span className="text-xs text-muted">
+            {bracket.locked
+              ? "🔒 Locked"
+              : `Locks ${formatTime(bracket.lockAt)}`}
+          </span>
+        )}
       </div>
 
-      {rounds.map(({ round, label, games: expected }, i) => {
-        const roundGames = games.filter((g) => g.round === round);
-        const missing = Math.max(0, expected - roundGames.length);
-        const previous = rounds[i - 1]?.label;
-        return (
-          <div key={round} className="mt-4">
-            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
-              {label}
-            </h3>
-            <ul className="space-y-2">
-              {roundGames.map(renderGame)}
-              {Array.from({ length: missing }).map((_, j) => (
-                <li
-                  key={`${round}-tbd-${j}`}
-                  className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted"
-                >
-                  {previous
-                    ? `Matchup set after the ${previous.toLowerCase()}. Check back to pick.`
-                    : "Matchup to be announced."}
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-
-      <div className="mt-4">
-        <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
-          National Championship
-        </h3>
-        <div className="flex items-center gap-3 rounded-xl border border-brand/40 bg-brand/5 p-3">
-          {champion ? (
-            <TeamLogo team={champion} size={32} />
-          ) : (
-            <span className="text-2xl">🏆</span>
-          )}
-          <div className="text-sm">
-            <div className="font-semibold">
-              {titleMatchup ?? "Title game"}
-              {championship.titleGame &&
-                ` · ${formatTime(championship.titleGame.startDate)}`}
-            </div>
-            <div className="text-ink">
-              {champion ? (
-                <>
-                  Your pick: <strong>{champion.name}</strong> (
-                  {CHAMPIONSHIP_POINT_VALUE} pts, from your champion pick)
-                </>
-              ) : (
-                <a href="#champion" className="underline">
-                  Make your champion pick
-                </a>
-              )}
-            </div>
-          </div>
+      {!bracket.ready ? (
+        <div className="mt-2 rounded-xl border border-dashed border-line p-4 text-sm text-muted">
+          The bracket opens once the 12 playoff seeds are posted. Check back
+          soon. You&apos;ll pick every round, from the first round to the
+          champion, before the playoff starts.
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="mt-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-ink">
+            <p className="font-semibold">How the bracket works</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              <li>
+                Pick the winner of every playoff game <strong>now</strong>, all
+                the way to the champion, just like a March Madness bracket.
+              </li>
+              <li>
+                Later rounds fill in from your own picks. If you change an early
+                pick, any later picks that relied on it are cleared so you can
+                redo them.
+              </li>
+              <li>
+                {bracket.lockAt
+                  ? `Everything locks at ${formatTime(
+                      bracket.lockAt
+                    )}, when the first playoff game kicks off.`
+                  : "Everything locks when the first playoff game kicks off."}{" "}
+                Correct picks earn that game&apos;s points. Your champion is
+                worth {CHAMPIONSHIP_POINT_VALUE}.
+              </li>
+            </ul>
+            {champion && (
+              <p className="mt-2 flex items-center gap-2 border-t border-primary/10 pt-2">
+                <span>Your champion:</span>
+                <TeamLogo team={champion} size={20} />
+                <strong>{champion.name}</strong>
+              </p>
+            )}
+          </div>
+
+          {notice && (
+            <p
+              role="status"
+              className="mt-2 rounded-lg border border-brand/40 bg-brand/5 px-3 py-2 text-sm text-ink"
+            >
+              {notice}
+            </p>
+          )}
+
+          {BRACKET_ROUNDS.map(({ round, label }) => (
+            <div key={round} className="mt-4">
+              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+                {label}
+              </h3>
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {BRACKET.filter((b) => b.round === round).map(({ slot }) => (
+                  <BracketSlotCard
+                    key={slot}
+                    slot={slot}
+                    bracket={bracket}
+                    picks={picks}
+                    saveState={saveStates[`bracket-${slot}`]}
+                    onPick={onPick}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </>
+      )}
     </section>
   );
 };
 
 /* ---------------------------------------------------------- Picks screen */
 
-const PicksScreen: React.FC<{ token: string; onSignOut: () => void }> = ({
-  token,
-  onSignOut,
-}) => {
+const PicksScreen: React.FC<{
+  token: string;
+  onSignOut: () => void;
+  adminView?: boolean;
+}> = ({ token, onSignOut, adminView }) => {
   const utils = trpc.useContext();
   const { data, isLoading, error } = trpc.entry.myEntry.useQuery(
     { token },
     { retry: false, refetchOnWindowFocus: true }
   );
-  // Optimistic picks, keyed by matchup id ("championship" for the title pick)
+  // Optimistic state: bowl picks keyed by matchup id, bracket picks by slot.
   const [localPicks, setLocalPicks] = useState<Record<string, string>>({});
+  const [localBracket, setLocalBracket] = useState<BracketPicks | null>(null);
   const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
   const [lastError, setLastError] = useState<string>();
+  const [bracketNotice, setBracketNotice] = useState<string>();
 
   const setSave = (key: string, state: SaveState) =>
     setSaveStates((s) => ({ ...s, [key]: state }));
 
   const savePick = trpc.entry.savePick.useMutation();
-  const saveChampionship = trpc.entry.saveChampionshipPick.useMutation();
+  const saveBracketPick = trpc.entry.saveBracketPick.useMutation();
 
   useEffect(() => {
     if (error?.data?.code === "UNAUTHORIZED") {
@@ -526,83 +556,93 @@ const PicksScreen: React.FC<{ token: string; onSignOut: () => void }> = ({
   }
 
   const picks = { ...data.picks, ...localPicks };
-  const championTeamId =
-    localPicks.championship ?? data.championship.teamId ?? "";
-  const bowlGames = data.games.filter((g) => !g.round);
-  const playoffGames = data.games.filter((g) => g.round);
-  const countPicked = (games: EntryGame[]) =>
-    games.filter((g) => picks[g.id]).length;
-  const totalPicks = data.games.length + 1;
-  const pickedCount = countPicked(data.games) + (championTeamId ? 1 : 0);
+  const bracketPicks: BracketPicks = localBracket ?? data.bracket.picks;
+  const seeds: Seeds = Object.fromEntries(
+    data.bracket.seeds.map((t) => [t.seed, t.id])
+  );
+  const bracketOpen = data.bracket.ready && !data.bracket.locked;
+  const bracketPicked = BRACKET_SLOTS.filter((s) => bracketPicks[s]).length;
+  const bracketTotal = data.bracket.ready ? BRACKET_SLOTS.length : 0;
+  const bowlPicked = data.games.filter((g) => picks[g.id]).length;
+  const totalPicks = data.games.length + bracketTotal;
+  const pickedCount = bowlPicked + (data.bracket.ready ? bracketPicked : 0);
   const missingOpen =
     data.games.filter((g) => !g.locked && !picks[g.id]).length +
-    (!championTeamId && !data.championship.locked ? 1 : 0);
+    (bracketOpen ? bracketTotal - bracketPicked : 0);
 
-  const persist = async (key: string, save: () => Promise<unknown>) => {
-    setSave(key, "saving");
+  const pickGame = async (gameId: string, teamId: string) => {
+    setLocalPicks((p) => ({ ...p, [gameId]: teamId }));
+    setSave(gameId, "saving");
     try {
-      await save();
-      setSave(key, "saved");
+      await savePick.mutateAsync({ token, matchupId: gameId, teamId });
+      setSave(gameId, "saved");
       setLastError(undefined);
     } catch (e) {
-      setSave(key, "error");
+      setSave(gameId, "error");
       setLastError(e instanceof Error ? e.message : "Couldn't save that pick");
       setLocalPicks((p) => {
         const next = { ...p };
-        delete next[key];
+        delete next[gameId];
         return next;
       });
       utils.entry.myEntry.invalidate();
     }
   };
 
-  const pickGame = (gameId: string, teamId: string) => {
-    setLocalPicks((p) => ({ ...p, [gameId]: teamId }));
-    persist(gameId, () =>
-      savePick.mutateAsync({ token, matchupId: gameId, teamId })
-    );
+  const pickBracket = async (slot: BracketSlot, teamId: string) => {
+    if (bracketPicks[slot] === teamId) return;
+    const before = bracketPicks;
+    const optimistic = prunePicks(seeds, { ...before, [slot]: teamId });
+    setLocalBracket(optimistic.picks);
+    const key = `bracket-${slot}`;
+    setSave(key, "saving");
+    try {
+      const result = await saveBracketPick.mutateAsync({ token, slot, teamId });
+      setLocalBracket(result.picks);
+      setSave(key, "saved");
+      setLastError(undefined);
+      setBracketNotice(
+        result.removed.length
+          ? `Cleared ${result.removed.length} later ${
+              result.removed.length === 1 ? "pick" : "picks"
+            } that relied on your old choice: ${result.removed
+              .map(slotLabel)
+              .join(", ")}. Pick ${
+              result.removed.length === 1 ? "it" : "them"
+            } again below.`
+          : undefined
+      );
+    } catch (e) {
+      setLocalBracket(before);
+      setSave(key, "error");
+      setLastError(e instanceof Error ? e.message : "Couldn't save that pick");
+      utils.entry.myEntry.invalidate();
+    }
   };
-
-  const pickChampion = (teamId: string) => {
-    setLocalPicks((p) => ({ ...p, championship: teamId }));
-    persist("championship", () =>
-      saveChampionship.mutateAsync({ token, teamId })
-    );
-  };
-
-  const renderGame = (game: EntryGame) => (
-    <GameCard
-      key={game.id}
-      game={game}
-      pickedTeamId={picks[game.id]}
-      saveState={saveStates[game.id]}
-      onPick={(teamId) => pickGame(game.id, teamId)}
-    />
-  );
 
   const jumpLinks = [
     {
-      href: "#champion",
-      label: "🏆 Champ",
-      done: championTeamId ? 1 : 0,
-      total: 1,
-    },
-    {
       href: "#bowls",
       label: "Bowls",
-      done: countPicked(bowlGames),
-      total: bowlGames.length,
+      done: bowlPicked,
+      total: data.games.length,
     },
     {
-      href: "#playoff",
-      label: "Playoff",
-      done: countPicked(playoffGames),
-      total: playoffGames.length,
+      href: "#bracket",
+      label: "🏆 Bracket",
+      done: bracketPicked,
+      total: bracketTotal,
     },
   ].filter((l) => l.total > 0);
 
   return (
     <div className="mx-auto max-w-2xl px-3 pb-24 sm:px-4">
+      {adminView && (
+        <div className="mt-3 rounded-lg border border-brand/40 bg-brand/10 px-3 py-2 text-sm text-ink">
+          <strong>Admin view:</strong> you&apos;re editing{" "}
+          {data.participant.name}&apos;s picks. Changes save to their entry.
+        </div>
+      )}
       <div className="mt-4 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-semibold text-primary sm:text-3xl">
@@ -641,7 +681,9 @@ const PicksScreen: React.FC<{ token: string; onSignOut: () => void }> = ({
         <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-line">
           <div
             className="h-full bg-primary transition-all"
-            style={{ width: `${(pickedCount / totalPicks) * 100}%` }}
+            style={{
+              width: `${totalPicks ? (pickedCount / totalPicks) * 100 : 0}%`,
+            }}
           />
         </div>
         <nav className="mt-2 flex gap-2 overflow-x-auto text-xs">
@@ -664,42 +706,48 @@ const PicksScreen: React.FC<{ token: string; onSignOut: () => void }> = ({
         )}
       </div>
 
-      {data.games.length > 0 && missingOpen === 0 && (
+      {totalPicks > 0 && missingOpen === 0 && (
         <div className="mt-4 rounded-xl border border-correct/30 bg-correct/5 p-3 text-sm text-ink">
           <strong className="text-correct">You&apos;re all set!</strong> Your
-          picks are saved, and you can change any of them until kickoff.
-          {playoffGames.length > 0 &&
-            " Come back to this same link after each playoff round to pick the next games."}
+          picks are saved. You can change bowl picks until each kickoff
+          {bracketOpen && " and your bracket until the playoff starts"}.
         </div>
       )}
 
-      {data.games.length === 0 ? (
+      {data.games.length === 0 && !data.bracket.ready ? (
         <p className="mt-8 text-center text-muted">
           The bowl matchups aren&apos;t in yet. Check back soon!
         </p>
       ) : (
         <>
-          <div className="mt-4">
-            <ChampionPicker
-              championship={data.championship}
-              selectedTeamId={championTeamId}
-              saveState={saveStates.championship}
-              onPick={pickChampion}
-            />
-          </div>
-
-          {bowlGames.length > 0 && (
+          {data.games.length > 0 && (
             <section id="bowls" className="mt-6 scroll-mt-28">
-              <h2 className="mb-2 text-lg font-semibold">Bowl games</h2>
-              <ul className="space-y-2">{bowlGames.map(renderGame)}</ul>
+              <div className="mb-2 flex items-baseline justify-between">
+                <h2 className="text-lg font-semibold">Bowl games</h2>
+                <span className="text-xs text-muted">
+                  Each locks at kickoff
+                </span>
+              </div>
+              <ul className="space-y-2">
+                {data.games.map((game) => (
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    pickedTeamId={picks[game.id]}
+                    saveState={saveStates[game.id]}
+                    onPick={(teamId) => pickGame(game.id, teamId)}
+                  />
+                ))}
+              </ul>
             </section>
           )}
 
-          <PlayoffSection
-            games={playoffGames}
-            championship={data.championship}
-            championTeamId={championTeamId}
-            renderGame={renderGame}
+          <BracketSection
+            bracket={data.bracket}
+            picks={bracketPicks}
+            saveStates={saveStates}
+            notice={bracketNotice}
+            onPick={pickBracket}
           />
         </>
       )}
@@ -714,9 +762,19 @@ const PlayPage: NextPage = () => {
   // undefined = not read from localStorage yet; null = signed out
   const [token, setToken] = useState<string | null | undefined>(undefined);
   const [linkEmail, setLinkEmail] = useState<string>();
+  const [adminView, setAdminView] = useState(false);
 
   useEffect(() => {
     if (!router.isReady) return;
+    const tokenParam = router.query.token;
+    if (typeof tokenParam === "string" && tokenParam.includes(".")) {
+      // Admin "open as participant" link: kept in memory only, so it never
+      // replaces the admin's own saved entry on this device.
+      setAdminView(true);
+      setToken(tokenParam);
+      router.replace("/play", undefined, { shallow: true });
+      return;
+    }
     const emailParam = router.query.email;
     if (typeof emailParam === "string" && emailParam.includes("@")) {
       // A personal invite link always wins, so a shared device switches to
@@ -737,9 +795,15 @@ const PlayPage: NextPage = () => {
     setToken(t);
   };
   const signOut = React.useCallback(() => {
+    if (adminView) {
+      // Leave the admin's own saved entry (if any) alone.
+      setAdminView(false);
+      setToken(window.localStorage.getItem(TOKEN_KEY));
+      return;
+    }
     window.localStorage.removeItem(TOKEN_KEY);
     setToken(null);
-  }, []);
+  }, [adminView]);
 
   return (
     <>
@@ -747,7 +811,11 @@ const PlayPage: NextPage = () => {
       <main className="min-h-screen bg-white">
         <Nav />
         {token === undefined ? null : token ? (
-          <PicksScreen token={token} onSignOut={signOut} />
+          <PicksScreen
+            token={token}
+            onSignOut={signOut}
+            adminView={adminView}
+          />
         ) : (
           <div className="px-4">
             <EmailStep onToken={saveToken} initialEmail={linkEmail} />

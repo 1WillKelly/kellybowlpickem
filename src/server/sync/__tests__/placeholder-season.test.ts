@@ -19,7 +19,11 @@ describe("placeholder season", () => {
       where: { seasonId: season.id, apiId: { startsWith: PLACEHOLDER_PREFIX } },
     });
     expect(games).toHaveLength(first.total);
-    expect(games.filter((g) => g.isChampionship)).toHaveLength(1);
+    // Later playoff rounds are picked in the bracket, not as placeholder games
+    expect(games.filter((g) => g.isChampionship)).toHaveLength(0);
+    expect(
+      await prisma.playoffSeed.count({ where: { seasonId: season.id } })
+    ).toBe(12);
     expect(games.every((g) => g.homePointValue && g.awayPointValue)).toBe(true);
 
     const participant = await upsertTestParticipant("placeholder");
@@ -36,7 +40,8 @@ describe("placeholder season", () => {
 
     const cleared = await clearPlaceholderSeason();
     expect(cleared.deletedMatchups).toBe(first.total);
-    expect(cleared.deletedTeams).toBe(first.total * 2);
+    // First-round games share the 12 seed teams
+    expect(cleared.deletedTeams).toBe((first.total - 4) * 2 + 12);
     // Other suites running in parallel may also pick placeholder games
     expect(cleared.deletedPicks).toBeGreaterThanOrEqual(1);
     expect(

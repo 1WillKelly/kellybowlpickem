@@ -18,6 +18,8 @@ interface PlaceholderGame {
   homePoints: number;
   awayPoints: number;
   isChampionship?: boolean;
+  /** Playoff seeds of the home/away teams (first-round games). */
+  seeds?: [number, number];
 }
 
 const PLACEHOLDER_GAMES: PlaceholderGame[] = [
@@ -135,6 +137,7 @@ const PLACEHOLDER_GAMES: PlaceholderGame[] = [
   },
   {
     name: "CFP First Round - Game 1",
+    seeds: [8, 9],
     dayOffset: 6,
     hourUtc: 1,
     tv: "TNT",
@@ -143,6 +146,7 @@ const PLACEHOLDER_GAMES: PlaceholderGame[] = [
   },
   {
     name: "CFP First Round - Game 2",
+    seeds: [5, 12],
     dayOffset: 6,
     hourUtc: 17,
     tv: "ESPN",
@@ -151,6 +155,7 @@ const PLACEHOLDER_GAMES: PlaceholderGame[] = [
   },
   {
     name: "CFP First Round - Game 3",
+    seeds: [7, 10],
     dayOffset: 7,
     hourUtc: 21,
     tv: "ABC",
@@ -159,68 +164,12 @@ const PLACEHOLDER_GAMES: PlaceholderGame[] = [
   },
   {
     name: "CFP First Round - Game 4",
+    seeds: [6, 11],
     dayOffset: 7,
     hourUtc: 1,
     tv: "TNT",
     homePoints: 20,
     awayPoints: 18,
-  },
-  {
-    name: "CFP Quarterfinal - Peach Bowl",
-    dayOffset: 18,
-    hourUtc: 1,
-    tv: "ESPN",
-    homePoints: 22,
-    awayPoints: 24,
-  },
-  {
-    name: "CFP Quarterfinal - Rose Bowl",
-    dayOffset: 19,
-    hourUtc: 21,
-    tv: "ESPN",
-    homePoints: 24,
-    awayPoints: 22,
-  },
-  {
-    name: "CFP Quarterfinal - Sugar Bowl",
-    dayOffset: 20,
-    hourUtc: 1,
-    tv: "ESPN",
-    homePoints: 23,
-    awayPoints: 23,
-  },
-  {
-    name: "CFP Quarterfinal - Orange Bowl",
-    dayOffset: 19,
-    hourUtc: 17,
-    tv: "ESPN",
-    homePoints: 25,
-    awayPoints: 21,
-  },
-  {
-    name: "CFP Semifinal - Cotton Bowl",
-    dayOffset: 26,
-    hourUtc: 0,
-    tv: "ESPN",
-    homePoints: 28,
-    awayPoints: 26,
-  },
-  {
-    name: "CFP Semifinal - Fiesta Bowl",
-    dayOffset: 27,
-    hourUtc: 0,
-    tv: "ESPN",
-    homePoints: 26,
-    awayPoints: 28,
-  },
-  {
-    name: "CFP National Championship",
-    dayOffset: 43,
-    hourUtc: 0,
-    tv: "ESPN",
-    homePoints: 45,
-    awayPoints: 45,
-    isChampionship: true,
   },
 ];
 
@@ -229,6 +178,17 @@ const slug = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
+
+const seedTeam = (year: number, seed: number) =>
+  prisma.footballTeam.upsert({
+    where: { apiId: `${PLACEHOLDER_PREFIX}${year}-seed-${seed}` },
+    create: {
+      apiId: `${PLACEHOLDER_PREFIX}${year}-seed-${seed}`,
+      name: `TBD #${seed} seed`,
+      conference: "TBD",
+    },
+    update: {},
+  });
 
 export const loadPlaceholderSeason = async () => {
   const season = await getSeason();
@@ -239,17 +199,20 @@ export const loadPlaceholderSeason = async () => {
     const key = `${PLACEHOLDER_PREFIX}${season.year}-${slug(game.name)}`;
     const shortName = game.name.replace(/^CFP [\w ]+ - /, "");
     const [homeTeam, awayTeam] = await Promise.all(
-      (["home", "away"] as const).map((side) =>
-        prisma.footballTeam.upsert({
-          where: { apiId: `${key}-${side}` },
-          create: {
-            apiId: `${key}-${side}`,
-            name: `TBD (${shortName} ${side === "home" ? "A" : "B"})`,
-            conference: "TBD",
-          },
-          update: {},
-        })
-      )
+      (["home", "away"] as const).map((side, i) => {
+        const seed = game.seeds?.[i];
+        return seed
+          ? seedTeam(season.year, seed)
+          : prisma.footballTeam.upsert({
+              where: { apiId: `${key}-${side}` },
+              create: {
+                apiId: `${key}-${side}`,
+                name: `TBD (${shortName} ${side === "home" ? "A" : "B"})`,
+                conference: "TBD",
+              },
+              update: {},
+            });
+      })
     );
     if (!homeTeam || !awayTeam) {
       throw new Error("Failed to create placeholder teams");
@@ -287,7 +250,21 @@ export const loadPlaceholderSeason = async () => {
     created++;
   }
 
-  return { created, total: PLACEHOLDER_GAMES.length };
+  // Placeholder playoff seeds, unless an admin already entered real ones.
+  let seedsCreated = 0;
+  if (
+    (await prisma.playoffSeed.count({ where: { seasonId: season.id } })) === 0
+  ) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const team = await seedTeam(season.year, seed);
+      await prisma.playoffSeed.create({
+        data: { seasonId: season.id, seed, teamId: team.id },
+      });
+      seedsCreated++;
+    }
+  }
+
+  return { created, total: PLACEHOLDER_GAMES.length, seedsCreated };
 };
 
 /**
@@ -307,22 +284,32 @@ export const clearPlaceholderSeason = async () => {
 
   // relationMode = "prisma" emulates cascades, but be explicit so this works
   // regardless of how referential actions are configured.
-  const [picks, championshipPicks, deletedMatchups, deletedTeams] =
-    await prisma.$transaction([
-      prisma.participantPick.deleteMany({
-        where: {
-          OR: [{ matchupId: { in: matchupIds } }, { teamId: { in: teamIds } }],
-        },
-      }),
-      prisma.participantChampionshipPick.deleteMany({
-        where: { teamId: { in: teamIds } },
-      }),
-      prisma.footballMatchup.deleteMany({ where: { id: { in: matchupIds } } }),
-      prisma.footballTeam.deleteMany({ where: { id: { in: teamIds } } }),
-    ]);
+  const [
+    picks,
+    championshipPicks,
+    bracketPicks,
+    ,
+    deletedMatchups,
+    deletedTeams,
+  ] = await prisma.$transaction([
+    prisma.participantPick.deleteMany({
+      where: {
+        OR: [{ matchupId: { in: matchupIds } }, { teamId: { in: teamIds } }],
+      },
+    }),
+    prisma.participantChampionshipPick.deleteMany({
+      where: { teamId: { in: teamIds } },
+    }),
+    prisma.participantBracketPick.deleteMany({
+      where: { teamId: { in: teamIds } },
+    }),
+    prisma.playoffSeed.deleteMany({ where: { teamId: { in: teamIds } } }),
+    prisma.footballMatchup.deleteMany({ where: { id: { in: matchupIds } } }),
+    prisma.footballTeam.deleteMany({ where: { id: { in: teamIds } } }),
+  ]);
 
   return {
-    deletedPicks: picks.count + championshipPicks.count,
+    deletedPicks: picks.count + championshipPicks.count + bracketPicks.count,
     deletedMatchups: deletedMatchups.count,
     deletedTeams: deletedTeams.count,
   };

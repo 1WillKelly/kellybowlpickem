@@ -9,6 +9,9 @@ import { picksRouter } from "./picks";
 import { teamsRouter } from "./teams";
 import { participantsRouter } from "./participants";
 import { entryRouter } from "./entry";
+import { adminDashboardRouter } from "./admin-dashboard";
+import { adminAdminsRouter } from "./admin-admins";
+import { adminBracketRouter } from "./admin-bracket";
 
 export const appRouter = router({
   games: gamesRouter,
@@ -21,6 +24,9 @@ export const appRouter = router({
   adminParticipants: adminParticipantsRouter,
   adminPicks: adminPicksRouter,
   entry: entryRouter,
+  adminDashboard: adminDashboardRouter,
+  adminAdmins: adminAdminsRouter,
+  adminBracket: adminBracketRouter,
 });
 
 // export type definition of API

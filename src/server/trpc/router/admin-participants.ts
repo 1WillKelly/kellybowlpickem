@@ -1,3 +1,5 @@
+import { TRPCError } from "@trpc/server";
+import { normalizeEmail } from "server/entry-token";
 import { getSeason } from "server/sync/season";
 import { z } from "zod";
 import { router, adminProcedure } from "../trpc";
@@ -35,24 +37,36 @@ export const adminParticipantsRouter = router({
     .input(
       z.object({
         participantId: z.string().optional(),
-        name: z.string(),
-        email: z.string(),
+        name: z.string().trim().min(1, "Enter a name"),
+        email: z.string().trim().email("Enter a valid email address"),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const data = { name: input.name, email: normalizeEmail(input.email) };
+      // Emails are matched case-insensitively at sign-in, so check the same way.
+      const clash = await ctx.prisma.participant.findFirst({
+        where: {
+          email: { equals: data.email, mode: "insensitive" },
+          ...(input.participantId ? { id: { not: input.participantId } } : {}),
+        },
+        select: { name: true },
+      });
+      if (clash) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `${data.email} is already used by ${clash.name}.`,
+        });
+      }
       if (input.participantId) {
         return await ctx.prisma.participant.update({
           where: {
             id: input.participantId,
           },
-          data: {
-            name: input.name,
-            email: input.email,
-          },
+          data,
         });
       }
       return await ctx.prisma.participant.create({
-        data: input,
+        data,
       });
     }),
 
