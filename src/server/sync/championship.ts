@@ -8,12 +8,16 @@ export const syncChampionship = async () => {
       season,
     },
   });
-  const championshipGame = await prisma.footballMatchup.findFirstOrThrow({
+  const championshipGame = await prisma.footballMatchup.findFirst({
     where: {
       season,
       isChampionship: true,
     },
   });
+  if (!championshipGame) {
+    // The title game isn't set until after the semifinals.
+    return { createdPicks: { count: 0 }, existingPicks: [] };
+  }
   console.log("Championship picks", championshipPicks, championshipGame);
 
   const existingPicks = await prisma.participantPick.findMany({
