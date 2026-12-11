@@ -16,6 +16,7 @@ import tableStyles from "components/table/index.module.scss";
 import styles from "./index.module.scss";
 import PickPossiblePoints from "components/PickPossiblePoints";
 import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
+import { CHAMPIONSHIP_DISPLAY_DATE } from "server/constants/season-config";
 import HeadMetadata from "components/HeadMetadata";
 import { createSSG } from "server/trpc/ssg";
 import { type DehydratedState } from "@tanstack/react-query";
@@ -211,7 +212,7 @@ const ParticipantPicksPage: NextPage = () => {
                               National Championship
                             </span>
                             <span className={styles["date-time"]}>
-                              Tue, Jan 11 - 5:00 PM
+                              {CHAMPIONSHIP_DISPLAY_DATE}
                             </span>
                           </div>
                         </td>

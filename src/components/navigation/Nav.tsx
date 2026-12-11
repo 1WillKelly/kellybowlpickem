@@ -10,6 +10,7 @@ import styles from "./index.module.scss";
 const NavItems = [
   { title: "Individual Standings", url: "/" },
   { title: "Team Standings", url: "/teams" },
+  { title: "Make Picks", url: "/play" },
 ];
 
 const AdminNavItems = [
