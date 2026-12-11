@@ -1,0 +1,1 @@
+ALTER TABLE "FootballMatchup" ADD COLUMN "homeSpread" DOUBLE PRECISION;

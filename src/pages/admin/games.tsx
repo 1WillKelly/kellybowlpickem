@@ -2,6 +2,7 @@ import { type NextPage } from "next";
 import AdminLayout from "components/layouts/AdminLayout";
 import EditableTable from "components/EditableTable";
 import { trpc } from "utils/trpc";
+import { formatTeamSpread } from "utils/spread";
 import { formatTime } from "components/date-time";
 import { useState } from "react";
 import { type GameWithTeam } from "types/admin-types";
@@ -108,6 +109,7 @@ const AdminGamePage: NextPage = () => {
           "Home Points",
           "Away Team",
           "Away Points",
+          "Spread",
           "Time",
         ]}
         loading={isLoading}
@@ -121,6 +123,13 @@ const AdminGamePage: NextPage = () => {
           game.homePointValue,
           <TeamCell key={game.awayTeam.id} team={game.awayTeam} />,
           game.awayPointValue,
+          game.homeSpread === null
+            ? "—"
+            : `${
+                game.homeSpread < 0 ? game.homeTeam.name : game.awayTeam.name
+              } ${
+                formatTeamSpread(game.homeSpread, game.homeSpread < 0) ?? ""
+              }`,
           formatTime(game.startDate),
         ]}
       />
