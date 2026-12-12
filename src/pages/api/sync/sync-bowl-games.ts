@@ -7,6 +7,10 @@ import { playoffRound } from "utils/playoff";
 import { syncLiveScores } from "server/sync/live-scores";
 import { webhookAuth } from "./auth";
 
+// Two outside APIs (CFBD and ESPN) plus ~40 game updates: Vercel's default
+// limit (about 15s) is too short and the sync timed out.
+export const maxDuration = 60;
+
 const syncBowlGamesEndpoint = async (
   _req: NextApiRequest,
   res: NextApiResponse

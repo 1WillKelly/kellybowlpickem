@@ -5,7 +5,7 @@ import { syncLiveScores } from "server/sync/live-scores";
 import { prisma } from "server/db/client";
 import { webhookAuth } from "./auth";
 
-export const maxDuration = 30; // This function can run for a maximum of 5 seconds
+export const maxDuration = 30;
 
 const syncScoresEndpoint = async (
   _req: NextApiRequest,
