@@ -480,7 +480,14 @@ const BracketSlotCard: React.FC<{
               selected={picked === team.id}
               locked={bracket.locked}
               eliminated={bracket.eliminated.includes(team.id)}
-              points={bracket.points[slot]?.[team.id]}
+              points={
+                bracket.points[slot]?.[team.id] ??
+                (slot.startsWith("QF")
+                  ? bracket.roundPoints.quarterfinal
+                  : slot.startsWith("SF")
+                  ? bracket.roundPoints.semifinal
+                  : undefined)
+              }
               result={
                 result
                   ? result.winnerTeamId === team.id

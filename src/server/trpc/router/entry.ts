@@ -17,6 +17,7 @@ import {
 } from "utils/bracket";
 import { getBracketState, getParticipantBracket } from "server/sync/bracket";
 import { getPicksDeadline, isGameLocked } from "server/picks-deadline";
+import { getRoundPoints } from "server/round-points";
 import { router, publicProcedure } from "../trpc";
 
 /**
@@ -177,6 +178,8 @@ export const entryRouter = router({
           picks: bracketPicks,
           results,
           points: slotPoints,
+          // Flat points for slots whose real game isn't set yet
+          roundPoints: getRoundPoints(season),
           eliminated: [...eliminated],
         },
       };

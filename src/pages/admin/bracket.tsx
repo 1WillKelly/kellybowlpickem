@@ -5,6 +5,7 @@ import TeamLogo from "components/TeamLogo";
 import { formatDeadlinePT, formatTime } from "components/date-time";
 import { trpc, type RouterOutputs } from "utils/trpc";
 import { BRACKET } from "utils/bracket";
+import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
 
 type TeamOption = RouterOutputs["adminBracket"]["teamOptions"]["teams"][number];
 
@@ -293,6 +294,106 @@ const LockEditor: React.FC = () => {
   );
 };
 
+const RoundPointsEditor: React.FC = () => {
+  const utils = trpc.useContext();
+  const { data: state } = trpc.adminBracket.state.useQuery();
+  const [qf, setQf] = useState("");
+  const [sf, setSf] = useState("");
+  const [message, setMessage] = useState<string>();
+  const save = trpc.adminBracket.setRoundPoints.useMutation({
+    onSuccess: ({ gamesUpdated }) => {
+      setMessage(
+        gamesUpdated
+          ? `Saved. Updated ${gamesUpdated} playoff game${
+              gamesUpdated === 1 ? "" : "s"
+            } already loaded.`
+          : "Saved."
+      );
+      utils.adminBracket.state.invalidate();
+    },
+    onError: (e) => setMessage(e.message),
+  });
+
+  useEffect(() => {
+    if (state) {
+      setQf(String(state.roundPoints.quarterfinal));
+      setSf(String(state.roundPoints.semifinal));
+    }
+  }, [state]);
+
+  if (!state) return null;
+  const qfNum = Number(qf);
+  const sfNum = Number(sf);
+  const valid =
+    qf !== "" && sf !== "" && Number.isFinite(qfNum) && Number.isFinite(sfNum);
+  const changed =
+    qfNum !== state.roundPoints.quarterfinal ||
+    sfNum !== state.roundPoints.semifinal;
+
+  const field = (
+    label: string,
+    value: string,
+    onChange: (v: string) => void
+  ) => (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="font-medium">{label}</span>
+      <span className="flex items-center gap-2">
+        <input
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step={0.5}
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setMessage(undefined);
+          }}
+          className="w-24 rounded-lg border border-line px-3 py-2 tabular-nums"
+        />
+        <span className="text-muted">pts per correct pick</span>
+      </span>
+    </label>
+  );
+
+  return (
+    <Card
+      title="Playoff points"
+      description="Points for each correct bracket pick. Players see these on the bracket before they pick."
+    >
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted">First round</dt>
+        <dd>Set on each game on the Games page (by seeding)</dd>
+        <dt className="text-muted">Champion</dt>
+        <dd>{CHAMPIONSHIP_POINT_VALUE} pts</dd>
+      </dl>
+      <div className="mt-4 flex flex-wrap gap-4">
+        {field("Quarterfinals", qf, setQf)}
+        {field("Semifinals", sf, setSf)}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={!valid || !changed || save.isLoading}
+          onClick={() => save.mutate({ quarterfinal: qfNum, semifinal: sfNum })}
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+        >
+          {save.isLoading ? "Saving..." : "Save points"}
+        </button>
+        {message ? (
+          <span className="text-sm text-muted">{message}</span>
+        ) : (
+          !state.roundPointsCustom && (
+            <span className="text-sm text-muted">
+              Using the defaults. Change them any time before the games are
+              played.
+            </span>
+          )
+        )}
+      </div>
+    </Card>
+  );
+};
+
 const PlayoffGames: React.FC = () => {
   const utils = trpc.useContext();
   const { data: state } = trpc.adminBracket.state.useQuery();
@@ -407,6 +508,7 @@ const AdminBracketPage: NextPage = () => {
         <div className="space-y-4">
           <SeedsEditor />
           <LockEditor />
+          <RoundPointsEditor />
           <PlayoffGames />
         </div>
       </div>

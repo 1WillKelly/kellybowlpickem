@@ -74,6 +74,10 @@ model Season {
   participantChampionshipPick ParticipantChampionshipPick[]
   playoffSeeds                PlayoffSeed[]
   bracketPicks                ParticipantBracketPick[]
+  // Flat points for every quarterfinal / semifinal game (the first round is
+  // set per game). Null = the defaults in season-config.
+  quarterfinalPoints          Float?
+  semifinalPoints             Float?
   // Last time live scores were fetched, so page views share one fetch.
   scoresCheckedAt             DateTime?
   // When playoff bracket picks lock. Null = first playoff game's kickoff.
