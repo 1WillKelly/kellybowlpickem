@@ -5,6 +5,7 @@ import { syncPlayoffPicks } from "server/sync/bracket";
 import { applyDefaultSeeds } from "server/sync/default-seeds";
 import { playoffRound } from "utils/playoff";
 import { syncLiveScores } from "server/sync/live-scores";
+import { applyRoundPoints } from "server/round-points";
 import { webhookAuth } from "./auth";
 
 // Two outside APIs (CFBD and ESPN) plus ~40 game updates: Vercel's default
@@ -22,6 +23,9 @@ const syncBowlGamesEndpoint = async (
     error: e instanceof Error ? e.message : String(e),
   }));
   const seeds = await applyDefaultSeeds(season);
+  // Later playoff games appear once their teams are known: give them their
+  // round's flat points before anything is scored.
+  const roundPointsApplied = await applyRoundPoints(season);
   const playoff = await syncPlayoffPicks();
 
   // A short report (shows up in the GitHub Actions log) so the state of the
@@ -55,6 +59,7 @@ const syncBowlGamesEndpoint = async (
     spreads: games.filter((g) => g.homeSpread !== null).length,
     live,
     defaultSeeds: seeds,
+    roundPointsApplied,
     playoff,
   });
 };

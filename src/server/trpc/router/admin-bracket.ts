@@ -8,6 +8,7 @@ import {
 } from "server/sync/bracket";
 import { getSeason } from "server/sync/season";
 import { BRACKET_SLOTS, prunePicks, slotLabel } from "utils/bracket";
+import { applyRoundPoints, getRoundPoints } from "server/round-points";
 import { adminProcedure, router } from "../trpc";
 
 export const adminBracketRouter = router({
@@ -63,6 +64,9 @@ export const adminBracketRouter = router({
       deadlineLocked: state.deadline.locked,
       firstGame,
       firstPlayoffKickoff,
+      roundPoints: getRoundPoints(season),
+      roundPointsCustom:
+        season.quarterfinalPoints !== null || season.semifinalPoints !== null,
       playoffGames: state.playoffMatchups.map((m) => ({
         id: m.id,
         name: m.name,
@@ -225,6 +229,27 @@ export const adminBracketRouter = router({
         data: { bracketLocksAt: input.lockAt },
       });
       return { ok: true };
+    }),
+
+  setRoundPoints: adminProcedure
+    .input(
+      z.object({
+        quarterfinal: z.number().min(0).max(1000),
+        semifinal: z.number().min(0).max(1000),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const season = await getSeason();
+      const updated = await ctx.prisma.season.update({
+        where: { id: season.id },
+        data: {
+          quarterfinalPoints: input.quarterfinal,
+          semifinalPoints: input.semifinal,
+        },
+      });
+      // Games already loaded follow the new values
+      const gamesUpdated = await applyRoundPoints(updated, { overwrite: true });
+      return { gamesUpdated };
     }),
 
   syncPlayoffPicks: adminProcedure.mutation(async () => {

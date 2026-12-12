@@ -1,0 +1,2 @@
+ALTER TABLE "Season" ADD COLUMN "quarterfinalPoints" DOUBLE PRECISION;
+ALTER TABLE "Season" ADD COLUMN "semifinalPoints" DOUBLE PRECISION;
