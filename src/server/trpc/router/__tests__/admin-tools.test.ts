@@ -86,6 +86,19 @@ describe("admin dashboard", () => {
 
   beforeAll(async () => {
     await prisma.adminUser.create({ data: { email: adminEmail } });
+    // Picks still open, whatever today's date is.
+    const season = await getSeason();
+    await prisma.season.update({
+      where: { id: season.id },
+      data: { bracketLocksAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
+    });
+  });
+  afterAll(async () => {
+    const season = await getSeason();
+    await prisma.season.update({
+      where: { id: season.id },
+      data: { bracketLocksAt: null },
+    });
   });
 
   test("entries report progress, overview counts them, grid shows picks", async () => {

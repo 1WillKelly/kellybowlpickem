@@ -311,6 +311,76 @@ describe("privacy before the deadline", () => {
     });
     const participantId = result.participant.id;
 
+    // Picks go public at the first kickoff: push any already-started test
+    // games into the future while checking they're hidden.
+    const season = await getSeason();
+    const started = await prisma.footballMatchup.findMany({
+      where: { seasonId: season.id, startDate: { lte: new Date() } },
+      select: { id: true, startDate: true },
+    });
+    await prisma.footballMatchup.updateMany({
+      where: { id: { in: started.map((g) => g.id) } },
+      data: { startDate: new Date(Date.now() + DAY) },
+    });
+    try {
+      await expectHidden(participantId, matchup.homeTeamId);
+    } finally {
+      for (const g of started) {
+        await prisma.footballMatchup.update({
+          where: { id: g.id },
+          data: { startDate: g.startDate },
+        });
+      }
+    }
+
+    await setDeadline(new Date(Date.now() - 1000));
+    try {
+      const shown = await caller.picks.participantPicks({ participantId });
+      expect(shown.picksHidden).toBe(false);
+      expect(shown.picks.map((p) => p.teamId)).toEqual([matchup.homeTeamId]);
+    } finally {
+      await setDeadline(new Date(Date.now() + 7 * DAY));
+    }
+  });
+
+  test("an extended deadline doesn't hide picks once games have kicked off", async () => {
+    const result = await caller.entry.identify({
+      email: uniqueEmail("late"),
+      name: "Late Picker",
+    });
+    if (result.status !== "ok") throw new Error("expected ok");
+    const season = await getSeason();
+    const started = await createMatchup(season, `entry-late-${Date.now()}`);
+    await prisma.footballMatchup.update({
+      where: { id: started.id },
+      data: { startDate: new Date(Date.now() - 60 * 1000) },
+    });
+    try {
+      const later = await futureMatchup("late");
+      await caller.entry.savePick({
+        token: result.token,
+        matchupId: later.id,
+        teamId: later.homeTeamId,
+      });
+      await expect(
+        caller.entry.savePick({
+          token: result.token,
+          matchupId: started.id,
+          teamId: started.homeTeamId,
+        })
+      ).rejects.toThrow(/kicked off/);
+      const shown = await caller.picks.participantPicks({
+        participantId: result.participant.id,
+      });
+      expect(shown.picksHidden).toBe(false);
+    } finally {
+      await prisma.footballMatchup.delete({ where: { id: started.id } });
+    }
+  });
+});
+
+const expectHidden = async (participantId: string, teamId: string) => {
+  {
     const hidden = await caller.picks.participantPicks({ participantId });
     expect(hidden.picksHidden).toBe(true);
     expect(hidden.picks).toEqual([]);
@@ -325,15 +395,6 @@ describe("privacy before the deadline", () => {
     expect(me?.upcomingPicks).toEqual([]);
     expect(me?.seasonScores).toEqual([]);
     expect(me?.picksMade).toBe(1);
-    expect(JSON.stringify(me)).not.toContain(matchup.homeTeamId);
-
-    await setDeadline(new Date(Date.now() - 1000));
-    try {
-      const shown = await caller.picks.participantPicks({ participantId });
-      expect(shown.picksHidden).toBe(false);
-      expect(shown.picks.map((p) => p.teamId)).toEqual([matchup.homeTeamId]);
-    } finally {
-      await setDeadline(new Date(Date.now() + 7 * DAY));
-    }
-  });
-});
+    expect(JSON.stringify(me)).not.toContain(teamId);
+  }
+};

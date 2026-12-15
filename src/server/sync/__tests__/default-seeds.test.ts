@@ -76,7 +76,12 @@ describe("default playoff seeds", () => {
       },
     });
 
-    const result = await applyDefaultSeeds({ id: season.id, year });
+    // Still before the deadline, whatever today's date is.
+    const result = await applyDefaultSeeds({
+      id: season.id,
+      year,
+      bracketLocksAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    });
     expect(result).toMatchObject({ applied: 12, clearedPicks: 1 });
     const names = await seedNames(season.id);
     expect(names[0]).toBe("Georgia");

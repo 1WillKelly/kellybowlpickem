@@ -119,7 +119,7 @@ export const participantsRouter = router({
       // can't be copied. This is the only place they're filtered: don't rely
       // on the UI to hide them.
       const deadline = await getPicksDeadline(season);
-      if (!deadline.locked) {
+      if (!deadline.public) {
         // Progress counts only: no picks and no scores (potential points
         // are derived from picks).
         const [bowlGames, bracketCounts, champions] = await Promise.all([

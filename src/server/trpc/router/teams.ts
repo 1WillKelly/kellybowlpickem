@@ -20,10 +20,10 @@ export const teamsRouter = router({
         },
       },
     });
-    // Team totals are derived from members' picks: hide until the deadline.
-    const { locked, deadline } = await getPicksDeadline(season);
+    // Team totals are derived from members' picks: hide until picks are public.
+    const { public: picksPublic, deadline } = await getPicksDeadline(season);
     return {
-      picksHidden: !locked,
+      picksHidden: !picksPublic,
       picksDeadline: deadline,
       teams: teams.map((t) => ({
         ...t,
@@ -33,7 +33,7 @@ export const teamsRouter = router({
           // on prisma sub-queries :(
           participant: {
             id: m.participant.id,
-            seasonScores: locked ? m.participant.seasonScores : [],
+            seasonScores: picksPublic ? m.participant.seasonScores : [],
           },
         })),
       })),

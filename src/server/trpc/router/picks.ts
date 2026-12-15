@@ -24,7 +24,7 @@ export const picksRouter = router({
       });
       // Picks stay private until the deadline (see participantsWithScores).
       const deadline = await getPicksDeadline(season);
-      const hidden = !deadline.locked;
+      const hidden = !deadline.public;
 
       const picks = await ctx.prisma.participantPick.findMany({
         orderBy: {

@@ -8,8 +8,16 @@ export interface PicksDeadline {
   /** When every pick locks and everyone's picks become public. */
   deadline: Date | null;
   source: DeadlineSource | null;
-  /** now >= deadline: picks are locked and visible to everyone. */
+  /** now >= deadline: picks are locked. */
   locked: boolean;
+  /**
+   * When everyone's picks become public: the deadline or the first kickoff,
+   * whichever is first. Pushing the deadline back for a late window doesn't
+   * hide picks again once games have started.
+   */
+  publicAt: Date | null;
+  /** now >= publicAt */
+  public: boolean;
 }
 
 type SeasonLike = Pick<Season, "id" | "year" | "bracketLocksAt">;
@@ -27,6 +35,10 @@ export const resolvePicksDeadline = (
 ): PicksDeadline => {
   let deadline: Date | null = null;
   let source: DeadlineSource | null = null;
+  let firstKickoff: Date | null = null;
+  for (const g of games) {
+    if (!firstKickoff || g.startDate < firstKickoff) firstKickoff = g.startDate;
+  }
   const pinned = PICKS_DEADLINE_UTC[season.year];
   if (season.bracketLocksAt) {
     deadline = season.bracketLocksAt;
@@ -35,15 +47,21 @@ export const resolvePicksDeadline = (
     deadline = new Date(pinned);
     source = "season-config";
   } else {
-    for (const g of games) {
-      if (!deadline || g.startDate < deadline) deadline = g.startDate;
-    }
+    deadline = firstKickoff;
     source = deadline ? "first-kickoff" : null;
   }
+  const publicAt =
+    deadline && firstKickoff
+      ? deadline < firstKickoff
+        ? deadline
+        : firstKickoff
+      : deadline ?? null;
   return {
     deadline,
     source,
     locked: deadline !== null && now >= deadline,
+    publicAt,
+    public: publicAt !== null && now >= publicAt,
   };
 };
 
