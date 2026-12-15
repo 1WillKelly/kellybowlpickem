@@ -60,4 +60,29 @@ describe("picks deadline", () => {
       isGameLocked({ startDate: at("2026-12-20T00:00:00Z") }, deadline, now)
     ).toBe(false);
   });
+
+  test("an extended deadline keeps picks public once games have kicked off", () => {
+    const season = {
+      id: "s",
+      year: 2026,
+      bracketLocksAt: at("2026-12-16T03:00:00Z"),
+    };
+    const kickoff = [{ startDate: at("2026-12-15T22:30:00Z") }, ...games];
+    const before = resolvePicksDeadline(
+      season,
+      kickoff,
+      at("2026-12-15T20:00:00Z")
+    );
+    expect(before.public).toBe(false);
+    const now = at("2026-12-15T23:00:00Z");
+    const during = resolvePicksDeadline(season, kickoff, now);
+    expect(during.public).toBe(true);
+    expect(during.locked).toBe(false);
+    expect(
+      isGameLocked({ startDate: at("2026-12-15T22:30:00Z") }, during, now)
+    ).toBe(true);
+    expect(
+      isGameLocked({ startDate: at("2026-12-16T00:00:00Z") }, during, now)
+    ).toBe(false);
+  });
 });
