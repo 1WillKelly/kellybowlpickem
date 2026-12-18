@@ -26,6 +26,9 @@ export interface EspnGame {
   /** Overall season records, e.g. "7-5". */
   homeRecord: string | null;
   awayRecord: string | null;
+  /** Team abbreviations, e.g. "TENN". */
+  homeAbbr: string | null;
+  awayAbbr: string | null;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -65,6 +68,13 @@ export const overallRecord = (competitor: any): string | null => {
     ?.summary;
   return typeof summary === "string" && /^\d+-\d+(-\d+)?$/.test(summary)
     ? summary
+    : null;
+};
+
+const abbr = (competitor: any): string | null => {
+  const a = competitor?.team?.abbreviation;
+  return typeof a === "string" && a.trim() && a.trim() !== "TBD"
+    ? a.trim()
     : null;
 };
 
@@ -109,6 +119,8 @@ export const parseScoreboard = (json: any): EspnGame[] => {
       homeSpread: spread,
       homeRecord: overallRecord(home),
       awayRecord: overallRecord(away),
+      homeAbbr: abbr(home),
+      awayAbbr: abbr(away),
     });
   }
   return games;

@@ -24,6 +24,7 @@
        "homeAway": "home",
        "team": {
         "id": "202",
+        "abbreviation": "TLSA",
         "location": "Tulsa"
        },
        "score": "0",

@@ -107,6 +107,31 @@ export const matchEspnGame = (
   );
 };
 
+/** Stores ESPN's team abbreviations ("TENN") for the live score chips. */
+const saveAbbreviations = async (games: EspnGame[]) => {
+  const byApiId = new Map<string, string>();
+  for (const g of games) {
+    if (g.homeTeamApiId && g.homeAbbr) byApiId.set(g.homeTeamApiId, g.homeAbbr);
+    if (g.awayTeamApiId && g.awayAbbr) byApiId.set(g.awayTeamApiId, g.awayAbbr);
+  }
+  if (!byApiId.size) return;
+  const teams = await prisma.footballTeam.findMany({
+    where: { apiId: { in: [...byApiId.keys()] } },
+    select: { id: true, apiId: true, abbreviation: true },
+  });
+  const changed = teams.filter((t) => t.abbreviation !== byApiId.get(t.apiId));
+  if (changed.length) {
+    await prisma.$transaction(
+      changed.map((t) =>
+        prisma.footballTeam.update({
+          where: { id: t.id },
+          data: { abbreviation: byApiId.get(t.apiId) },
+        })
+      )
+    );
+  }
+};
+
 /**
  * Pulls ESPN's scoreboard into the season's games and settles any that just
  * finished. Returns how many games changed and how many finished.
@@ -122,6 +147,8 @@ export const syncLiveScores = async (
       awayTeam: { select: { apiId: true } },
     },
   });
+
+  await saveAbbreviations(games);
 
   const updates = [];
   const finishedIds: string[] = [];
