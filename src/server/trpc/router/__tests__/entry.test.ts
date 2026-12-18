@@ -398,3 +398,19 @@ const expectHidden = async (participantId: string, teamId: string) => {
     expect(JSON.stringify(me)).not.toContain(teamId);
   }
 };
+
+describe("picks status", () => {
+  test("reports picks open until the deadline, then closed", async () => {
+    await expect(caller.entry.status()).resolves.toMatchObject({
+      picksOpen: true,
+    });
+    await setDeadline(new Date(Date.now() - 1000));
+    try {
+      await expect(caller.entry.status()).resolves.toMatchObject({
+        picksOpen: false,
+      });
+    } finally {
+      await setDeadline(new Date(Date.now() + 7 * DAY));
+    }
+  });
+});

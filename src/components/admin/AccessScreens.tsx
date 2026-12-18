@@ -22,7 +22,7 @@ const Shell: React.FC<React.PropsWithChildren> = ({ children }) => (
     <p className="mt-6 text-sm text-muted">
       Looking for your own picks?{" "}
       <Link href="/play" className="font-medium text-primary hover:underline">
-        Make your picks
+        Go to your picks
       </Link>
     </p>
   </div>

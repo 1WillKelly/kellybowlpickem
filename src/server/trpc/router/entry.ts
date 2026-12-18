@@ -43,6 +43,15 @@ const seasonGames = async (seasonId: string) =>
   });
 
 export const entryRouter = router({
+  /** Whether picks are still open, for showing or hiding "Make picks" links. */
+  status: publicProcedure.query(async () => {
+    const season = await getSeason();
+    const deadline = await getPicksDeadline({
+      ...season,
+      bracketLocksAt: season.bracketLocksAt ?? null,
+    });
+    return { picksOpen: !deadline.locked, deadline: deadline.deadline };
+  }),
   /**
    * Find or create a participant by email. A name is only required the first
    * time we see an email.
