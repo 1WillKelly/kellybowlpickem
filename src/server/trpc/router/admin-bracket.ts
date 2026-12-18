@@ -239,7 +239,7 @@ export const adminBracketRouter = router({
       const season = await getSeason();
       await ctx.prisma.season.update({
         where: { id: season.id },
-        data: { lateEntryHours: input.hours || null },
+        data: { lateEntryHours: input.hours },
       });
       return { ok: true };
     }),

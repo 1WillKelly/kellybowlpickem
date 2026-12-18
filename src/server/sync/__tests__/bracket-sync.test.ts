@@ -9,13 +9,22 @@ const DAY = 24 * 60 * 60 * 1000;
 describe("copying brackets onto playoff games", () => {
   const created: string[] = [];
 
+  // These tests are about the deadline itself: no late entry window.
+  beforeAll(async () => {
+    const season = await getSeason();
+    await prisma.season.update({
+      where: { id: season.id },
+      data: { lateEntryHours: 0 },
+    });
+  });
+
   afterAll(async () => {
     const season = await getSeason();
     await prisma.footballMatchup.deleteMany({ where: { id: { in: created } } });
     await prisma.playoffSeed.deleteMany({ where: { seasonId: season.id } });
     await prisma.season.update({
       where: { id: season.id },
-      data: { bracketLocksAt: null },
+      data: { bracketLocksAt: null, lateEntryHours: 24 },
     });
   });
 
