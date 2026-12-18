@@ -5,6 +5,7 @@ import Link from "next/link";
 import { trpc } from "utils/trpc";
 import { useState } from "react";
 import LiveBadge from "components/LiveBadge";
+import LiveScoreStrip from "components/LiveScoreStrip";
 import { isLive, livePickStatus } from "utils/live";
 
 import StandingsTable from "./StandingsTable";
@@ -126,32 +127,36 @@ const Table: React.FC<TableProps> = (props) => {
   return (
     <>
       {anyLive && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-1 text-sm">
-          <LiveBadge
-            detail={
-              liveGames.length === 1
-                ? liveGames[0]?.name ?? null
-                : `${liveGames.length} games`
-            }
-          />
-          <button
-            type="button"
-            role="switch"
-            aria-checked={ifScoresHold}
-            onClick={() => setIfScoresHold((v) => !v)}
-            className={`rounded-full border px-3 py-1 font-medium transition-colors ${
-              ifScoresHold
-                ? "border-primary bg-primary text-white"
-                : "border-line bg-white text-primary"
-            }`}
-          >
-            If scores hold
-          </button>
-          <span className="text-xs text-muted">
-            {ifScoresHold
-              ? "Ranked as if every live game ended now."
-              : "Green picks are winning right now."}
-          </span>
+        <div className="mx-auto mb-4 w-full min-w-0 max-w-[1200px] space-y-3">
+          <LiveScoreStrip games={liveGames} />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-sm min-[601px]:px-0">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={ifScoresHold}
+              onClick={() => setIfScoresHold((v) => !v)}
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-line bg-white py-1 pl-1 pr-3 font-medium text-ink"
+            >
+              <span
+                aria-hidden
+                className={`relative h-5 w-9 rounded-full transition-colors ${
+                  ifScoresHold ? "bg-primary" : "bg-line"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                    ifScoresHold ? "left-[18px]" : "left-0.5"
+                  }`}
+                />
+              </span>
+              If scores hold
+            </button>
+            <span className="text-xs text-muted">
+              {ifScoresHold
+                ? "Ranked as if every live game ended now."
+                : "Green picks are winning right now."}
+            </span>
+          </div>
         </div>
       )}
       <StandingsTable
@@ -166,12 +171,8 @@ const Table: React.FC<TableProps> = (props) => {
             isLive(g) ? (
               <div key={g.id} className="leading-tight">
                 <div>{g.name}</div>
-                <div className="text-xs font-normal">
+                <div className="mt-0.5 text-xs font-normal">
                   <LiveBadge detail={g.liveDetail} />
-                  <div className="text-muted">
-                    {g.awayTeam.name} {g.awayScore} · {g.homeTeam.name}{" "}
-                    {g.homeScore}
-                  </div>
                 </div>
               </div>
             ) : (

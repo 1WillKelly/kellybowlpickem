@@ -95,6 +95,8 @@ model FootballTeam {
   name       String
   conference String?
   logo       String?
+  // Short name like "TENN", from ESPN's live feed.
+  abbreviation String?
 
   homeGames                    FootballMatchup[]             @relation("HomeGames")
   awayGames                    FootballMatchup[]             @relation("AwayGames")

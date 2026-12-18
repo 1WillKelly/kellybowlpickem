@@ -64,8 +64,12 @@ export const participantsRouter = router({
           completed: false,
         },
         include: {
-          homeTeam: { select: { name: true, apiId: true, logo: true } },
-          awayTeam: { select: { name: true, apiId: true, logo: true } },
+          homeTeam: {
+            select: { name: true, apiId: true, logo: true, abbreviation: true },
+          },
+          awayTeam: {
+            select: { name: true, apiId: true, logo: true, abbreviation: true },
+          },
         },
         take: 3,
         orderBy: {
