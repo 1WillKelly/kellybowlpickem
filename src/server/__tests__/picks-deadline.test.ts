@@ -112,3 +112,17 @@ describe("picks deadline", () => {
     ).toBe(true);
   });
 });
+
+describe("late entry default", () => {
+  test("new seasons get a 24-hour late entry window", async () => {
+    const { prisma } = await import("server/db/client");
+    const season = await prisma.season.create({
+      data: { year: 2099, displayName: "Test 2099" },
+    });
+    try {
+      expect(season.lateEntryHours).toBe(24);
+    } finally {
+      await prisma.season.delete({ where: { id: season.id } });
+    }
+  });
+});

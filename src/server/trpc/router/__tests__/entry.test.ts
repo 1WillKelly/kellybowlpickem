@@ -16,11 +16,13 @@ const futureMatchup = async (seed: string) => {
   });
 };
 
-const setDeadline = async (deadline: Date | null) => {
+// These tests are about the deadline itself, so there's no late entry
+// window (lateEntryHours 0) until afterAll puts the default back.
+const setDeadline = async (deadline: Date | null, lateEntryHours = 0) => {
   const season = await getSeason();
   await prisma.season.update({
     where: { id: season.id },
-    data: { bracketLocksAt: deadline },
+    data: { bracketLocksAt: deadline, lateEntryHours },
   });
 };
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,7 +33,7 @@ beforeAll(async () => {
   await setDeadline(new Date(Date.now() + 7 * DAY));
 });
 afterAll(async () => {
-  await setDeadline(null);
+  await setDeadline(null, 24);
 });
 
 describe("self-service entry", () => {
