@@ -76,7 +76,7 @@
 }
 
 $first-col-width: 46px;
-$individuals-second-col-width: 130px;
+$individuals-second-col-width: 200px;
 $team-second-col-width: 190px;
 
 .first-col {
@@ -89,6 +89,10 @@ $team-second-col-width: 190px;
 .second-col {
   padding-left: 0 !important;
   box-shadow: inset -1px 0 0 0 variables.$color-table-border;
+  // Long names end in "…" instead of running into the next column.
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 0.75rem !important;
   width: $individuals-second-col-width;
   min-width: $individuals-second-col-width;
   max-width: $individuals-second-col-width;

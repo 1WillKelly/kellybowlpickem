@@ -85,4 +85,30 @@ describe("picks deadline", () => {
       isGameLocked({ startDate: at("2026-12-16T00:00:00Z") }, during, now)
     ).toBe(false);
   });
+
+  test("a late entry window keeps picks open past the deadline", () => {
+    const season = {
+      id: "s",
+      year: 1999,
+      bracketLocksAt: null,
+      lateEntryHours: 5,
+    };
+    const kickoff = at("2026-12-15T22:30:00Z");
+    const list = [{ startDate: kickoff }];
+    const during = resolvePicksDeadline(
+      season,
+      list,
+      at("2026-12-16T02:00:00Z")
+    );
+    expect(during.baseDeadline).toEqual(kickoff);
+    expect(during.deadline).toEqual(at("2026-12-16T03:30:00Z"));
+    expect(during.locked).toBe(false);
+    expect(during.public).toBe(true);
+    expect(
+      isGameLocked({ startDate: kickoff }, during, at("2026-12-16T02:00:00Z"))
+    ).toBe(true);
+    expect(
+      resolvePicksDeadline(season, list, at("2026-12-16T03:30:00Z")).locked
+    ).toBe(true);
+  });
 });

@@ -5,8 +5,15 @@ import { prisma } from "server/db/client";
 export type DeadlineSource = "admin" | "season-config" | "first-kickoff";
 
 export interface PicksDeadline {
-  /** When every pick locks and everyone's picks become public. */
+  /**
+   * When picks close: the base deadline plus any late-entry window. During
+   * the late window, games that have kicked off are locked (isGameLocked).
+   */
   deadline: Date | null;
+  /** The deadline before the late-entry window (usually the first kickoff). */
+  baseDeadline: Date | null;
+  /** Hours of late entry after baseDeadline (0 = none). */
+  lateEntryHours: number;
   source: DeadlineSource | null;
   /** now >= deadline: picks are locked. */
   locked: boolean;
@@ -20,7 +27,10 @@ export interface PicksDeadline {
   public: boolean;
 }
 
-type SeasonLike = Pick<Season, "id" | "year" | "bracketLocksAt">;
+type SeasonLike = Pick<Season, "id" | "year" | "bracketLocksAt"> &
+  Partial<Pick<Season, "lateEntryHours">>;
+
+const HOUR = 60 * 60 * 1000;
 
 /**
  * The single picks deadline for a season, in priority order:
@@ -50,6 +60,11 @@ export const resolvePicksDeadline = (
     deadline = firstKickoff;
     source = deadline ? "first-kickoff" : null;
   }
+  const lateEntryHours = Math.max(0, season.lateEntryHours ?? 0);
+  const baseDeadline = deadline;
+  const closesAt = baseDeadline
+    ? new Date(baseDeadline.getTime() + lateEntryHours * HOUR)
+    : null;
   const publicAt =
     deadline && firstKickoff
       ? deadline < firstKickoff
@@ -57,9 +72,11 @@ export const resolvePicksDeadline = (
         : firstKickoff
       : deadline ?? null;
   return {
-    deadline,
+    deadline: closesAt,
+    baseDeadline,
+    lateEntryHours,
     source,
-    locked: deadline !== null && now >= deadline,
+    locked: closesAt !== null && now >= closesAt,
     publicAt,
     public: publicAt !== null && now >= publicAt,
   };

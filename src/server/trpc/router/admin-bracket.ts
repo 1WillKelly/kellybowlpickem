@@ -59,6 +59,8 @@ export const adminBracketRouter = router({
       lockAt: state.lockAt,
       locked: state.locked,
       explicitLockAt: season.bracketLocksAt,
+      baseDeadline: state.deadline.baseDeadline,
+      lateEntryHours: state.deadline.lateEntryHours,
       deadline: state.deadline.deadline,
       deadlineSource: state.deadline.source,
       deadlineLocked: state.deadline.locked,
@@ -227,6 +229,17 @@ export const adminBracketRouter = router({
       await ctx.prisma.season.update({
         where: { id: season.id },
         data: { bracketLocksAt: input.lockAt },
+      });
+      return { ok: true };
+    }),
+
+  setLateEntryHours: adminProcedure
+    .input(z.object({ hours: z.number().int().min(0).max(168) }))
+    .mutation(async ({ ctx, input }) => {
+      const season = await getSeason();
+      await ctx.prisma.season.update({
+        where: { id: season.id },
+        data: { lateEntryHours: input.hours || null },
       });
       return { ok: true };
     }),

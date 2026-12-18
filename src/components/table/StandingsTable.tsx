@@ -69,6 +69,11 @@ const StandingsTable = <TData,>(props: StandingsTableProps<TData>) => {
                   {props.renderItem(item).map((cell, cellIdx) => (
                     <td
                       key={cellIdx}
+                      title={
+                        cellIdx === 0 && typeof cell === "string"
+                          ? cell
+                          : undefined
+                      }
                       className={
                         cellIdx === 0
                           ? [

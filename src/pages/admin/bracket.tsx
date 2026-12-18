@@ -197,47 +197,107 @@ const SeedsEditor: React.FC = () => {
   );
 };
 
+const LATE_ENTRY_PRESETS = [0, 5, 24];
+const HOUR_MS = 60 * 60 * 1000;
+
 const LockEditor: React.FC = () => {
   const utils = trpc.useContext();
   const { data: state } = trpc.adminBracket.state.useQuery();
   const [value, setValue] = useState("");
+  const [hoursInput, setHoursInput] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const invalidate = () => {
+    utils.adminBracket.state.invalidate();
+    utils.entry.status.invalidate();
+  };
   const setLock = trpc.adminBracket.setLockTime.useMutation({
-    onSuccess: () => utils.adminBracket.state.invalidate(),
+    onSuccess: invalidate,
+  });
+  const saveHours = trpc.adminBracket.setLateEntryHours.useMutation({
+    onSuccess: () => {
+      invalidate();
+      setHoursInput(null);
+      setJustSaved(true);
+    },
   });
 
   useEffect(() => {
     if (state?.explicitLockAt) setValue(toLocalInput(state.explicitLockAt));
   }, [state?.explicitLockAt]);
 
+  useEffect(() => {
+    if (!justSaved) return;
+    const t = setTimeout(() => setJustSaved(false), 3000);
+    return () => clearTimeout(t);
+  }, [justSaved]);
+
   if (!state) return null;
 
-  const deadline = state.deadline;
+  const now = new Date();
+  const deadline = state.baseDeadline ? new Date(state.baseDeadline) : null;
+  const closesAt = state.deadline ? new Date(state.deadline) : null;
+  const savedHours = state.lateEntryHours;
+  const draft = hoursInput ?? String(savedHours);
+  const hours = Number(draft);
+  const hoursValid =
+    draft.trim() !== "" &&
+    Number.isInteger(hours) &&
+    hours >= 0 &&
+    hours <= 168;
+  const hoursDirty = hoursValid && hours !== savedHours;
+  const draftClosesAt =
+    deadline && hoursValid
+      ? new Date(deadline.getTime() + hours * HOUR_MS)
+      : null;
+  const wouldReopen =
+    hoursDirty &&
+    state.deadlineLocked &&
+    draftClosesAt !== null &&
+    draftClosesAt > now;
+  const inLateWindow =
+    savedHours > 0 &&
+    !state.deadlineLocked &&
+    deadline !== null &&
+    now >= deadline;
   const gameBeforeDeadline =
     deadline && state.firstGame && state.firstGame.startDate < deadline
       ? state.firstGame
       : null;
+  const isPreset = LATE_ENTRY_PRESETS.includes(hours) && hoursValid;
+
+  const onSaveHours = () => {
+    if (
+      wouldReopen &&
+      draftClosesAt &&
+      !window.confirm(
+        `This reopens picks until ${formatDeadlinePT(
+          draftClosesAt
+        )}. Everyone's picks are already public. Continue?`
+      )
+    ) {
+      return;
+    }
+    saveHours.mutate({ hours });
+  };
 
   return (
     <Card
       title="Picks deadline"
-      description="One deadline for everything: every bowl pick and the whole bracket lock at this moment, and that's also when everyone's picks become public."
+      description="Picks close at this deadline, usually the first kickoff, and everyone's picks go public then. Every bowl pick and the whole bracket lock at the same time."
     >
       <div className="text-sm">
-        {deadline ? (
-          <p>
-            All picks lock <strong>{formatDeadlinePT(deadline)}</strong>{" "}
-            <span className="text-muted">
-              (
-              {state.deadlineSource === "admin"
-                ? "set here"
-                : state.deadlineSource === "season-config"
-                ? "season default"
-                : "first game's kickoff"}
-              )
-            </span>
+        {closesAt && deadline ? (
+          <p className="text-base">
+            {state.deadlineLocked ? "Picks closed" : "Picks close"}{" "}
+            <strong>{formatDeadlinePT(closesAt)}</strong>
             {state.deadlineLocked && (
               <span className="ml-2 rounded-full bg-incorrect/10 px-2 py-0.5 text-xs font-semibold text-incorrect">
-                Locked · picks are public
+                Closed
+              </span>
+            )}
+            {inLateWindow && (
+              <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                Late entry open
               </span>
             )}
           </p>
@@ -245,6 +305,21 @@ const LockEditor: React.FC = () => {
           <p className="text-incorrect">
             No deadline yet. Set one here so picks can&apos;t change once games
             start.
+          </p>
+        )}
+        {deadline && (
+          <p className="mt-1 text-muted">
+            Deadline {formatDeadlinePT(deadline)} (
+            {state.deadlineSource === "admin"
+              ? "set here"
+              : state.deadlineSource === "season-config"
+              ? "season default"
+              : "first game's kickoff"}
+            )
+            {savedHours > 0 &&
+              ` + ${savedHours} ${
+                savedHours === 1 ? "hour" : "hours"
+              } of late entry`}
           </p>
         )}
         {gameBeforeDeadline && (
@@ -257,39 +332,138 @@ const LockEditor: React.FC = () => {
           </p>
         )}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <input
-          type="datetime-local"
-          aria-label="New deadline (your local time)"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          className="rounded-lg border border-line px-3 py-2 text-sm"
-        />
-        <button
-          type="button"
-          disabled={!value || setLock.isLoading}
-          onClick={() => setLock.mutate({ lockAt: new Date(value) })}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-        >
-          Change deadline
-        </button>
-        {state.explicitLockAt && (
+
+      <div className="mt-4 border-t border-line pt-4">
+        <div className="text-sm font-semibold">Deadline</div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            type="datetime-local"
+            aria-label="New deadline (your local time)"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            className="min-h-[44px] rounded-lg border border-line px-3 py-2 text-sm"
+          />
           <button
             type="button"
-            onClick={() => {
-              setValue("");
-              setLock.mutate({ lockAt: null });
-            }}
-            className="rounded-lg border border-line px-4 py-2 text-sm"
+            disabled={!value || setLock.isLoading}
+            onClick={() => setLock.mutate({ lockAt: new Date(value) })}
+            className="min-h-[44px] rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
-            Use season default
+            Change deadline
           </button>
+          {state.explicitLockAt && (
+            <button
+              type="button"
+              onClick={() => {
+                setValue("");
+                setLock.mutate({ lockAt: null });
+              }}
+              className="min-h-[44px] rounded-lg border border-line px-4 py-2 text-sm"
+            >
+              Use season default
+            </button>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          Enter the time in your own time zone. Players always see it in Pacific
+          time.
+        </p>
+      </div>
+
+      <div className="mt-4 border-t border-line pt-4">
+        <div className="text-sm font-semibold">Late entry</div>
+        <p className="mt-1 text-sm text-muted">
+          Let latecomers keep entering picks for a while after the deadline.
+          Games that have already started stay locked, so they get no credit for
+          those.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {LATE_ENTRY_PRESETS.map((h) => {
+            const selected = hoursValid && hours === h;
+            return (
+              <button
+                key={h}
+                type="button"
+                onClick={() => setHoursInput(String(h))}
+                aria-pressed={selected}
+                className={`min-h-[44px] rounded-full border px-4 py-2 text-sm ${
+                  selected
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-line"
+                }`}
+              >
+                {h === 0 ? "None" : `${h} hours`}
+              </button>
+            );
+          })}
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="number"
+              min={0}
+              max={168}
+              step={1}
+              inputMode="numeric"
+              aria-label="Custom late entry hours"
+              placeholder="Custom"
+              value={isPreset ? "" : draft}
+              onChange={(e) => setHoursInput(e.target.value)}
+              className="min-h-[44px] w-24 rounded-lg border border-line px-3 py-2 text-sm"
+            />
+            <span className="text-muted">hours</span>
+          </label>
+        </div>
+
+        <div className="mt-3 text-sm">
+          {!hoursValid ? (
+            <p className="text-incorrect">
+              Enter a whole number from 0 to 168.
+            </p>
+          ) : !draftClosesAt ? (
+            <p className="text-muted">
+              Set a deadline to see when picks close.
+            </p>
+          ) : wouldReopen ? (
+            <p className="rounded-lg border border-incorrect/30 bg-incorrect/5 px-3 py-2 text-incorrect">
+              ⚠️ Saving reopens picks until {formatDeadlinePT(draftClosesAt)}.
+              Everyone&apos;s picks are already public.
+            </p>
+          ) : (
+            <p>
+              {draftClosesAt <= now ? "Picks closed" : "Picks close"}{" "}
+              <strong>{formatDeadlinePT(draftClosesAt)}</strong>
+              {hours > 0 &&
+                `, ${hours} ${
+                  hours === 1 ? "hour" : "hours"
+                } after the deadline`}
+              .
+            </p>
+          )}
+        </div>
+
+        <div className="mt-3 flex items-center gap-3">
+          <button
+            type="button"
+            disabled={!hoursDirty || saveHours.isLoading}
+            onClick={onSaveHours}
+            className="min-h-[44px] rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {saveHours.isLoading ? "Saving…" : "Save late entry"}
+          </button>
+          {hoursDirty && (
+            <span className="text-sm font-medium text-brand">
+              Unsaved change
+            </span>
+          )}
+          {justSaved && !hoursDirty && (
+            <span className="text-sm text-correct">Saved</span>
+          )}
+        </div>
+        {saveHours.error && (
+          <p className="mt-2 text-sm text-incorrect">
+            {saveHours.error.message}
+          </p>
         )}
       </div>
-      <p className="mt-2 text-xs text-muted">
-        The time you enter is in your own time zone. The deadline is always
-        shown to players in Pacific time.
-      </p>
     </Card>
   );
 };

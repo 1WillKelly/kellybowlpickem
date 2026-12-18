@@ -82,6 +82,9 @@ model Season {
   scoresCheckedAt             DateTime?
   // When playoff bracket picks lock. Null = first playoff game's kickoff.
   bracketLocksAt              DateTime?
+  // Late entry: picks stay open this many hours past the deadline, but games
+  // that have kicked off can't be picked. Null/0 = no late window.
+  lateEntryHours              Float?
 
   @@unique([year])
 }

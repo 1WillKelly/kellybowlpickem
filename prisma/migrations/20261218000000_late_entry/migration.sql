@@ -1,0 +1,1 @@
+ALTER TABLE "Season" ADD COLUMN "lateEntryHours" DOUBLE PRECISION;

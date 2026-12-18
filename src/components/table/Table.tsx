@@ -180,7 +180,11 @@ const Table: React.FC<TableProps> = (props) => {
           ) ?? ["", "", ""]),
         ]}
         renderItem={(participant) => [
-          <Link key={participant.id} href={`/user/${participant.id}/picks`}>
+          <Link
+            key={participant.id}
+            href={`/user/${participant.id}/picks`}
+            title={participant.name}
+          >
             {participant.name}
           </Link>,
           <div
