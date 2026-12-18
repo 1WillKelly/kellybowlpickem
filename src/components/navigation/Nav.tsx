@@ -7,10 +7,10 @@ import { trpc } from "utils/trpc";
 import FootballLogoMark from "../../assets/images/football.svg";
 import styles from "./index.module.scss";
 
-const NavItems = [
+const NavItems: { title: string; closedTitle?: string; url: string }[] = [
   { title: "Standings", url: "/" },
   { title: "Teams", url: "/teams" },
-  { title: "Make Picks", url: "/play" },
+  { title: "Make Picks", closedTitle: "My Picks", url: "/play" },
 ];
 
 const AdminNavItems = [
@@ -27,6 +27,10 @@ const Nav: React.FC = () => {
     retry: false,
     enabled: !!session,
   });
+  const { data: status } = trpc.entry.status.useQuery(undefined, {
+    staleTime: 60 * 1000,
+  });
+  const picksClosed = status?.picksOpen === false;
 
   return (
     <>
@@ -41,7 +45,7 @@ const Nav: React.FC = () => {
           />
         </Link>
         <ul>
-          {NavItems.map(({ title, url }) => (
+          {NavItems.map(({ title, closedTitle, url }) => (
             <li key={url}>
               <Link
                 href={url}
@@ -49,7 +53,7 @@ const Nav: React.FC = () => {
                   pathname === url ? styles.active : styles.inactive
                 }`}
               >
-                {title}
+                {picksClosed && closedTitle ? closedTitle : title}
               </Link>
             </li>
           ))}
