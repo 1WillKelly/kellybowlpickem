@@ -47,8 +47,10 @@ const Nav: React.FC = () => {
         <ul>
           {[
             ...NavItems,
-            // Extras are admin-only while we try them out.
-            ...(isAdmin?.ok ? [{ title: "Extras", url: "/extras" }] : []),
+            // Extras reveal picks, so they appear once picks are public.
+            ...(picksClosed || isAdmin?.ok
+              ? [{ title: "Extras", url: "/extras" }]
+              : []),
           ].map(({ title, closedTitle, url }: typeof NavItems[number]) => (
             <li key={url}>
               <Link
