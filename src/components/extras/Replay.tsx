@@ -222,8 +222,13 @@ const BumpChart: React.FC<{
 
 // --- race list (phones) --------------------------------------------------
 
-const RACE_ROW = 44;
+const RACE_ROW = 36;
 
+/**
+ * A bar chart race: one bar per person, as long as their points, re-sorted
+ * after every game so bars overtake each other. Only followed players get a
+ * color; everyone else is gray, so 50 people stay readable.
+ */
 const RaceList: React.FC<{
   people: Person[];
   step: number;
@@ -236,9 +241,10 @@ const RaceList: React.FC<{
       a.name.localeCompare(b.name)
   );
   const position = new Map(order.map((p, i) => [p.id, i]));
+  const top = Math.max(1, ...people.map((p) => p.points[step] ?? 0));
   return (
     <div
-      className="relative border-y border-line bg-white"
+      className="relative bg-white"
       style={{ height: people.length * RACE_ROW }}
     >
       {people.map((p) => {
@@ -247,43 +253,54 @@ const RaceList: React.FC<{
         const prev = step > 0 ? p.ranks[step - 1] ?? rank : rank;
         const moved = prev - rank;
         const color = focus.get(p.id);
+        const pts = p.points[step] ?? 0;
         return (
           <button
             key={p.id}
             type="button"
             onClick={() => onToggle(p.id)}
-            className="absolute inset-x-0 flex items-center gap-3 border-b border-line/70 px-3 text-left transition-transform duration-500 ease-out"
+            aria-label={`${p.name}, rank ${rank}, ${fmtPts(pts)} points`}
+            className="absolute inset-x-0 flex items-center gap-2 px-3 text-left transition-transform duration-500 ease-out min-[601px]:px-1"
             style={{
               height: RACE_ROW,
               transform: `translateY(${idx * RACE_ROW}px)`,
-              backgroundColor: color ? `${color}12` : undefined,
               zIndex: color ? 2 : 1,
             }}
           >
-            <span className="w-6 shrink-0 text-center text-sm font-medium text-brand">
+            <span className="w-6 shrink-0 text-right text-xs font-medium tabular-nums text-brand">
               {rank}
             </span>
-            <span
-              className="h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: color ?? "transparent" }}
-            />
-            <span
-              className={`min-w-0 flex-1 truncate ${
-                color ? "font-semibold" : ""
-              }`}
-              style={{ color: color ?? undefined }}
-            >
-              {p.name}
+            <span className="relative h-7 min-w-0 flex-1">
+              {/* the bar */}
+              <span
+                className="absolute inset-y-0 left-0 rounded-md transition-[width] duration-500 ease-out"
+                style={{
+                  width: `${Math.max(2, (pts / top) * 100)}%`,
+                  backgroundColor: color ?? "#e9edf0",
+                }}
+              />
+              {/* name on the bar, readable on color or gray */}
+              <span
+                className={`absolute inset-y-0 left-2 right-2 flex items-center truncate text-sm ${
+                  color ? "font-semibold" : "text-ink"
+                }`}
+                style={{
+                  color: color ? "#fff" : undefined,
+                  textShadow: color ? "0 1px 2px rgb(0 0 0 / 25%)" : undefined,
+                }}
+              >
+                <span className="truncate">{p.name}</span>
+              </span>
             </span>
-            <span className="w-10 shrink-0 text-right text-xs font-medium tabular-nums">
+            <span className="w-9 shrink-0 text-right text-xs font-medium tabular-nums">
               {moved > 0 ? (
                 <span className="text-correct">▲{moved}</span>
               ) : moved < 0 ? (
                 <span className="text-incorrect">▼{-moved}</span>
               ) : null}
             </span>
-            <span className="w-10 shrink-0 text-right text-sm tabular-nums text-ink">
-              {fmtPts(p.points[step] ?? 0)}
+            <span className="w-9 shrink-0 text-right text-sm tabular-nums text-ink">
+              {fmtPts(pts)}
             </span>
           </button>
         );
@@ -388,10 +405,9 @@ const Replay: React.FC<{ data: Data }> = ({ data }) => {
     usePlayback(steps);
   const step = Math.min(steps - 1, Math.max(0, Math.round(t)));
 
-  const [view, setView] = useState<"chart" | "race">("chart");
-  useEffect(() => {
-    if (window.matchMedia("(max-width: 600px)").matches) setView("race");
-  }, []);
+  // The race (moving bars) is easiest to follow with a big pool; the line
+  // chart is there for anyone who wants the whole picture.
+  const [view, setView] = useState<"chart" | "race">("race");
 
   // Followed players: you, plus the final top 3 until you pick your own.
   const initialFocus = useMemo(() => {
@@ -496,7 +512,7 @@ const Replay: React.FC<{ data: Data }> = ({ data }) => {
           aria-label="Replay view"
           className="inline-flex rounded-full border border-line bg-white p-0.5 text-sm"
         >
-          {(["chart", "race"] as const).map((v) => (
+          {(["race", "chart"] as const).map((v) => (
             <button
               key={v}
               type="button"
@@ -507,7 +523,7 @@ const Replay: React.FC<{ data: Data }> = ({ data }) => {
                 view === v ? "bg-ink text-white" : "text-muted"
               }`}
             >
-              {v === "chart" ? "Chart" : "Race"}
+              {v === "chart" ? "Chart" : "Bars"}
             </button>
           ))}
         </div>
