@@ -72,6 +72,7 @@
         "name": "DraftKings"
        },
        "details": "TLSA -7",
+       "overUnder": 51.5,
        "spread": -7.0
       }
      ]

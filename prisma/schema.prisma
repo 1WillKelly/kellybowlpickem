@@ -131,6 +131,8 @@ model FootballMatchup {
   // Betting spread from the home team's side (CFBD lines): -7.5 means the
   // home team is favored by 7.5. Null until a sportsbook posts a line.
   homeSpread Float?
+  // Expected total points (the over/under), from ESPN. Null until posted.
+  overUnder  Float?
   // Live game state from ESPN: "pre", "in" or "post", and its short text
   // ("Q3 7:42", "Halftime", "Final"). Null until ESPN has been checked.
   liveState  String?
