@@ -14,6 +14,7 @@ describe("ESPN scoreboard", () => {
       homeScore: null,
       awayScore: null,
       homeSpread: -7,
+      overUnder: 51.5,
       homeRecord: "7-5",
       awayRecord: "6-6",
       homeAbbr: "TLSA",

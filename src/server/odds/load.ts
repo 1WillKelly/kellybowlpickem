@@ -80,6 +80,7 @@ export const loadSimInput = async (
       homeScore: m.homeScore,
       awayScore: m.awayScore,
       homeSpread: m.homeSpread,
+      overUnder: m.overUnder,
       liveState: m.liveState,
       liveDetail: m.liveDetail,
       homePointValue: m.homePointValue,

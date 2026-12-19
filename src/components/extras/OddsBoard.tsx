@@ -165,25 +165,38 @@ const OddsBoard: React.FC<{ data: Odds }> = ({ data }) => {
           />
         ))}
       </ol>
-      <details className="mx-3 mt-4 text-sm text-muted min-[601px]:mx-0">
-        <summary className="cursor-pointer font-medium text-ink">
+      <details className="group mx-3 mt-4 rounded-2xl bg-gray-100 text-sm text-muted min-[601px]:mx-0">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium text-ink [&::-webkit-details-marker]:hidden">
           How the odds work
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180"
+          >
+            <path
+              d="M5 8l5 5 5-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </summary>
-        <div className="mt-2 space-y-2">
+        <div className="space-y-2 px-4 pb-4">
           <p>
-            We play out the {data.remainingGames} remaining games{" "}
-            {data.simulations.toLocaleString()} times and count how often each
-            person finishes first. A tie for first splits the win.
+            We play out the rest of the season{" "}
+            {data.simulations.toLocaleString()} times and count how often you
+            finish first.
           </p>
           <p>
-            Each game&apos;s odds come from the betting line: a 7-point favorite
-            wins about two thirds of the time. Games in progress use the live
-            score and the time left. Playoff games without a line yet favor the
-            better seed.
+            Each game is a weighted coin flip based on the betting line. A
+            7-point favorite wins about two thirds of the time, a bit less in a
+            high-scoring game.
           </p>
           <p>
             &ldquo;Out&rdquo; means even a perfect finish can&apos;t catch the
-            leader&apos;s current total.
+            leader.
           </p>
         </div>
       </details>

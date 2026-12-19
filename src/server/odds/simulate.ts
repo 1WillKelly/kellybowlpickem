@@ -9,6 +9,22 @@ import { BRACKET, type BracketPicks, type BracketSlot } from "utils/bracket";
 
 /** Standard deviation of a college football final margin, in points. */
 export const MARGIN_SD = 15;
+/** A typical bowl over/under: games expected to score this much get MARGIN_SD. */
+export const TYPICAL_TOTAL = 55;
+
+/**
+ * How unpredictable a game's margin is. More expected scoring means more
+ * possessions and more swing: the spread of outcomes grows with the square
+ * root of the over/under (a 40-point game ~12.8, a 70-point game ~16.9).
+ * Totals are clamped so one odd line can't produce extreme odds.
+ */
+export const marginSd = (overUnder: number | null | undefined): number => {
+  if (overUnder === null || overUnder === undefined || !(overUnder > 0)) {
+    return MARGIN_SD;
+  }
+  const total = Math.min(80, Math.max(35, overUnder));
+  return MARGIN_SD * Math.sqrt(total / TYPICAL_TOTAL);
+};
 /** Elo-style points per seed line for playoff games with no line yet. */
 const ELO_PER_SEED = 25;
 
@@ -23,6 +39,8 @@ export interface SimGame {
   homeScore: number | null;
   awayScore: number | null;
   homeSpread: number | null;
+  /** Expected total points; null when no over/under is posted. */
+  overUnder?: number | null;
   liveState: string | null;
   liveDetail: string | null;
   homePointValue: number | null;
@@ -136,19 +154,25 @@ export const fractionRemaining = (detail: string | null): number | null => {
 export const homeWinChance = (
   g: Pick<
     SimGame,
-    "homeSpread" | "liveState" | "liveDetail" | "homeScore" | "awayScore"
+    | "homeSpread"
+    | "overUnder"
+    | "liveState"
+    | "liveDetail"
+    | "homeScore"
+    | "awayScore"
   >
 ): number => {
   // homeSpread is from the home side: -7 means home favored by 7
   const expected = g.homeSpread === null ? 0 : -g.homeSpread;
+  const sd = marginSd(g.overUnder);
   if (g.liveState === "in" && g.homeScore !== null && g.awayScore !== null) {
     const margin = g.homeScore - g.awayScore;
     const f = fractionRemaining(g.liveDetail) ?? 0.5;
     if (f <= 0.001) return margin > 0 ? 1 : margin < 0 ? 0 : 0.5;
-    return normalCdf((margin + expected * f) / (MARGIN_SD * Math.sqrt(f)));
+    return normalCdf((margin + expected * f) / (sd * Math.sqrt(f)));
   }
   if (g.homeSpread === null) return 0.5;
-  return normalCdf(expected / MARGIN_SD);
+  return normalCdf(expected / sd);
 };
 
 /** For playoff games with no line yet: better seeds win more often. */

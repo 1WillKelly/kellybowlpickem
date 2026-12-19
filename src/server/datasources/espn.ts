@@ -23,6 +23,8 @@ export interface EspnGame {
   awayScore: number | null;
   /** From the home team's side, like CFBD: negative = home favored. */
   homeSpread: number | null;
+  /** Expected total points (the over/under). */
+  overUnder: number | null;
   /** Overall season records, e.g. "7-5". */
   homeRecord: string | null;
   awayRecord: string | null;
@@ -106,6 +108,8 @@ export const parseScoreboard = (json: any): EspnGame[] => {
     const odds: any[] = Array.isArray(c.odds) ? c.odds : [];
     const spread =
       odds.map((o) => num(o?.spread)).find((s) => s !== null) ?? null;
+    const overUnder =
+      odds.map((o) => num(o?.overUnder)).find((t) => t !== null) ?? null;
     games.push({
       id: String(e.id),
       startDate: e.date ? new Date(e.date) : null,
@@ -117,6 +121,7 @@ export const parseScoreboard = (json: any): EspnGame[] => {
       homeScore: started ? num(home?.score) : null,
       awayScore: started ? num(away?.score) : null,
       homeSpread: spread,
+      overUnder,
       homeRecord: overallRecord(home),
       awayRecord: overallRecord(away),
       homeAbbr: abbr(home),

@@ -1,5 +1,7 @@
 import {
   fractionRemaining,
+  MARGIN_SD,
+  marginSd,
   homeWinChance,
   normalCdf,
   seedWinChance,
@@ -49,6 +51,22 @@ describe("win probability model", () => {
     expect(p).toBeGreaterThan(0.64);
     expect(p).toBeLessThan(0.72);
     expect(homeWinChance(game("g"))).toBe(0.5);
+  });
+
+  test("the over/under scales how predictable a game is", () => {
+    expect(marginSd(null)).toBe(MARGIN_SD);
+    expect(marginSd(55)).toBeCloseTo(MARGIN_SD, 6);
+    expect(marginSd(40)).toBeLessThan(MARGIN_SD);
+    expect(marginSd(70)).toBeGreaterThan(MARGIN_SD);
+    // Clamped: a silly line can't make odds extreme
+    expect(marginSd(5)).toBe(marginSd(35));
+    expect(marginSd(200)).toBe(marginSd(80));
+
+    const low = homeWinChance(game("g", { homeSpread: -7, overUnder: 40 }));
+    const high = homeWinChance(game("g", { homeSpread: -7, overUnder: 70 }));
+    expect(low).toBeGreaterThan(high);
+    expect(low).toBeGreaterThan(0.7);
+    expect(high).toBeLessThan(0.67);
   });
 
   test("time left comes from ESPN's clock", () => {

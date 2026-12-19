@@ -20,6 +20,7 @@ type MatchupLike = Pick<
   | "homeScore"
   | "awayScore"
   | "homeSpread"
+  | "overUnder"
   | "liveState"
   | "liveDetail"
   | "homeRecord"
@@ -35,6 +36,7 @@ type MatchupUpdate = Pick<
   | "homeScore"
   | "awayScore"
   | "homeSpread"
+  | "overUnder"
   | "liveState"
   | "liveDetail"
   | "homeRecord"
@@ -75,6 +77,8 @@ export const liveUpdateFor = (
     awayScore: game.state === "pre" ? matchup.awayScore : awayScore,
     // Books pull the line at kickoff; keep the last one.
     homeSpread: espnSpread ?? matchup.homeSpread,
+    // Totals don't depend on which side is home.
+    overUnder: game.overUnder ?? matchup.overUnder,
     liveState: game.state,
     liveDetail: game.detail,
     homeRecord: (beforeFinal && homeRecord) || matchup.homeRecord,
