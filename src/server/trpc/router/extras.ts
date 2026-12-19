@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { verifyEntryToken } from "server/entry-token";
 import { loadSimInput, seasonParticipants } from "server/odds/load";
-import { simulate } from "server/odds/simulate";
+import { cachedOdds } from "server/odds/cache";
 import { buildReplay } from "server/replay";
 import { getSeason } from "server/sync/season";
 import { refreshLiveScoresIfStale } from "server/sync/live-scores";
@@ -35,33 +35,15 @@ const requirePicksPublic = async (
   });
 };
 
-// The odds take a moment to simulate: share one run per minute.
-const ODDS_TTL_MS = 60 * 1000;
-let oddsCache: {
-  at: number;
-  seasonId: string;
-  result: ReturnType<typeof simulate>;
-} | null = null;
-
 export const extrasRouter = router({
   odds: publicProcedure.input(input).query(async ({ ctx, input }) => {
     const season = await getSeason();
     await requirePicksPublic(season, ctx);
     await refreshLiveScoresIfStale(season);
-    const now = Date.now();
-    if (
-      !oddsCache ||
-      oddsCache.seasonId !== season.id ||
-      now - oddsCache.at > ODDS_TTL_MS
-    ) {
-      const sim = await loadSimInput(season);
-      oddsCache = {
-        at: now,
-        seasonId: season.id,
-        result: simulate(sim, { simulations: 10000 }),
-      };
-    }
-    return { ...oddsCache.result, meId: meFrom(input?.token) };
+    // Loading the inputs is a few quick queries; the simulation itself only
+    // runs again when something it depends on has changed.
+    const odds = cachedOdds(await loadSimInput(season));
+    return { ...odds, meId: meFrom(input?.token) };
   }),
 
   replay: publicProcedure.input(input).query(async ({ ctx, input }) => {

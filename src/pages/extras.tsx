@@ -37,7 +37,12 @@ const Failed: React.FC<{ message: string; code?: string }> = ({
 const OddsTab: React.FC<{ token?: string }> = ({ token }) => {
   const q = trpc.extras.odds.useQuery(
     { token },
-    { refetchInterval: 60_000, keepPreviousData: true }
+    {
+      // Poll only while a game is on; otherwise the odds can't move.
+      refetchInterval: (data) => (data?.live ? 30_000 : false),
+      refetchOnWindowFocus: true,
+      keepPreviousData: true,
+    }
   );
   if (q.error)
     return <Failed message={q.error.message} code={q.error.data?.code} />;
