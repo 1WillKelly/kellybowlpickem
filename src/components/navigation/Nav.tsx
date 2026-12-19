@@ -45,7 +45,11 @@ const Nav: React.FC = () => {
           />
         </Link>
         <ul>
-          {NavItems.map(({ title, closedTitle, url }) => (
+          {[
+            ...NavItems,
+            // Extras are admin-only while we try them out.
+            ...(isAdmin?.ok ? [{ title: "Extras", url: "/extras" }] : []),
+          ].map(({ title, closedTitle, url }: typeof NavItems[number]) => (
             <li key={url}>
               <Link
                 href={url}
