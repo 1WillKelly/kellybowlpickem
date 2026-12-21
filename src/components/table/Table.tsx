@@ -6,6 +6,7 @@ import { trpc } from "utils/trpc";
 import { useState } from "react";
 import LiveBadge from "components/LiveBadge";
 import LiveScoreStrip from "components/LiveScoreStrip";
+import Reveal from "components/motion/Reveal";
 import { isLive, livePickStatus } from "utils/live";
 
 import StandingsTable from "./StandingsTable";
@@ -105,7 +106,9 @@ const Table: React.FC<TableProps> = (props) => {
           individualStandings
           showRank={false}
           loading={isLoading}
+          skeletonColumns={1}
           items={roster}
+          getKey={(p) => p.id}
           columnNames={() => ["Name", "Picks in"]}
           renderItem={(participant) => {
             const made = participant.picksMade ?? 0;
@@ -126,8 +129,8 @@ const Table: React.FC<TableProps> = (props) => {
 
   return (
     <>
-      {anyLive && (
-        <div className="mx-auto mb-4 w-full min-w-0 max-w-[1200px] space-y-3">
+      <Reveal show={anyLive}>
+        <div className="mx-auto w-full min-w-0 max-w-[1200px] space-y-3 pb-4">
           <LiveScoreStrip games={liveGames} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-sm min-[601px]:px-0">
             <button
@@ -158,11 +161,12 @@ const Table: React.FC<TableProps> = (props) => {
             </span>
           </div>
         </div>
-      )}
+      </Reveal>
       <StandingsTable
         individualStandings
         loading={isLoading}
         items={sortedParticipants}
+        getKey={(p) => p.id}
         columnNames={() => [
           "Name",
           "Score",

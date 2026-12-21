@@ -9,7 +9,7 @@ export const gamesRouter = router({
         startDate: "asc",
       },
       where: {
-        season,
+        seasonId: season.id,
       },
       include: {
         homeTeam: true,

@@ -14,6 +14,15 @@ const getBaseUrl = () => {
 export const trpc = createTRPCNext<AppRouter>({
   config() {
     return {
+      queryClientConfig: {
+        defaultOptions: {
+          queries: {
+            // Data from the page (or a moment ago) is good for 30s: don't
+            // refetch it the instant the page mounts.
+            staleTime: 30_000,
+          },
+        },
+      },
       transformer: superjson,
       links: [
         loggerLink({

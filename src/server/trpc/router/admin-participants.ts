@@ -15,14 +15,14 @@ export const adminParticipantsRouter = router({
           },
         },
         seasonScores: {
-          where: { season },
+          where: { seasonId: season.id },
         },
         picks: {
-          where: { season },
+          where: { seasonId: season.id },
           select: { id: true },
         },
         championshipPick: {
-          where: { season },
+          where: { seasonId: season.id },
           select: { id: true },
         },
       },

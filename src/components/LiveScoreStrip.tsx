@@ -1,4 +1,6 @@
 import React from "react";
+import LiveDot from "components/LiveDot";
+import { useMountedLate } from "utils/hydrated";
 import TeamLogo from "components/TeamLogo";
 import { teamAbbr } from "utils/team-abbr";
 import { type LogoTeam } from "utils/team-logo";
@@ -38,9 +40,13 @@ const TeamScore: React.FC<{
 export const LiveScoreChip: React.FC<{ game: StripGame }> = ({ game }) => {
   const home = game.homeScore ?? 0;
   const away = game.awayScore ?? 0;
+  // A game that goes live while you're watching pops in gently.
+  const late = useMountedLate();
   return (
     <div
-      className="relative flex shrink-0 snap-start items-center gap-3 rounded-2xl border border-line bg-white py-2 pl-2 pr-4 shadow-card"
+      className={`${
+        late ? "motion-safe:animate-pop-in " : ""
+      }relative flex shrink-0 snap-start items-center gap-3 rounded-2xl border border-line bg-white py-2 pl-2 pr-4 shadow-card`}
       title={game.name ?? undefined}
     >
       <span className="flex shrink-0 items-center">
@@ -61,10 +67,7 @@ export const LiveScoreChip: React.FC<{ game: StripGame }> = ({ game }) => {
         <TeamScore team={game.homeTeam} score={home} leading={home > away} />
       </span>
       <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-incorrect">
-        <span
-          aria-hidden
-          className="h-2 w-2 animate-pulse rounded-full bg-incorrect"
-        />
+        <LiveDot className="h-2 w-2" />
         <span className="sr-only">Live, </span>
         {game.liveDetail ?? "Live"}
       </span>

@@ -5,12 +5,12 @@ export const syncChampionship = async () => {
   const season = await getSeason();
   const championshipPicks = await prisma.participantChampionshipPick.findMany({
     where: {
-      season,
+      seasonId: season.id,
     },
   });
   const championshipGame = await prisma.footballMatchup.findFirst({
     where: {
-      season,
+      seasonId: season.id,
       isChampionship: true,
     },
   });
@@ -22,7 +22,7 @@ export const syncChampionship = async () => {
 
   const existingPicks = await prisma.participantPick.findMany({
     where: {
-      season,
+      seasonId: season.id,
       matchupId: championshipGame.id,
     },
   });

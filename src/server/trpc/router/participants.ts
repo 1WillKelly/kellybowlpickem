@@ -16,7 +16,7 @@ export const participantsRouter = router({
         picks: {
           some: {
             matchup: {
-              season,
+              seasonId: season.id,
             },
           },
         },
@@ -60,7 +60,7 @@ export const participantsRouter = router({
 
       const upcomingGames = await ctx.prisma.footballMatchup.findMany({
         where: {
-          season,
+          seasonId: season.id,
           completed: false,
         },
         include: {
@@ -81,12 +81,12 @@ export const participantsRouter = router({
         include: {
           seasonScores: {
             where: {
-              season,
+              seasonId: season.id,
             },
           },
           picks: {
             where: {
-              season,
+              seasonId: season.id,
             },
             orderBy: {
               matchup: {
@@ -128,7 +128,7 @@ export const participantsRouter = router({
         // are derived from picks).
         const [bowlGames, bracketCounts, champions] = await Promise.all([
           ctx.prisma.footballMatchup.findMany({
-            where: { season },
+            where: { seasonId: season.id },
             select: { id: true, name: true, isChampionship: true },
           }),
           ctx.prisma.participantBracketPick.groupBy({

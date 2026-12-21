@@ -9,7 +9,7 @@ export const adminPicksRouter = router({
       include: {
         picks: {
           where: {
-            season,
+            seasonId: season.id,
           },
         },
       },
@@ -85,7 +85,9 @@ export const adminPicksRouter = router({
 
       if (duplicates.length > 0) {
         throw new Error(
-          `Duplicate picks found for participantId:matchupId pairs: ${duplicates.join(", ")}`
+          `Duplicate picks found for participantId:matchupId pairs: ${duplicates.join(
+            ", "
+          )}`
         );
       }
 
