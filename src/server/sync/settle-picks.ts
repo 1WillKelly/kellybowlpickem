@@ -127,7 +127,7 @@ export const settlePicks = async (gameIds?: string[]) => {
 
   const seasonGames = await prisma.footballMatchup.findMany({
     where: {
-      season,
+      seasonId: season.id,
     },
   });
 
@@ -135,7 +135,7 @@ export const settlePicks = async (gameIds?: string[]) => {
     include: {
       picks: {
         where: {
-          season,
+          seasonId: season.id,
         },
       },
     },

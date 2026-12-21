@@ -6,13 +6,30 @@ import { trpc } from "../utils/trpc";
 
 import "../styles/globals.css";
 import Script from "next/script";
+import { Inter } from "next/font/google";
+import { useEffect } from "react";
+import { markHydrated } from "utils/hydrated";
+
+// Self-hosted and preloaded, with a size-matched fallback, so text doesn't
+// reflow when the font arrives.
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
 
 const MyApp: AppType<{ session: Session | null }> = ({
   Component,
   pageProps: { session, ...pageProps },
 }) => {
+  useEffect(markHydrated, []);
   return (
     <SessionProvider session={session}>
+      <style jsx global>{`
+        :root {
+          --font-inter: ${inter.style.fontFamily};
+        }
+      `}</style>
       {process.env.NODE_ENV === "production" && (
         <Script
           defer

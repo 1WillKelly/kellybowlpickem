@@ -11,7 +11,7 @@ export const syncScores = async () => {
       startDate: {
         lte: now,
       },
-      season,
+      seasonId: season.id,
       completed: false,
     },
   });

@@ -72,6 +72,9 @@
 .sticky-col {
   position: -webkit-sticky;
   position: sticky;
+  // Above scrolled cells, including positioned content like logos and the
+  // live dot.
+  z-index: 2;
   background-color: white;
 }
 

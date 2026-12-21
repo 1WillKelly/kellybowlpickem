@@ -33,7 +33,7 @@ export const picksRouter = router({
           },
         },
         where: {
-          season,
+          seasonId: season.id,
           participantId: input.participantId,
         },
         include: {
@@ -50,7 +50,7 @@ export const picksRouter = router({
       const championshipPick =
         await ctx.prisma.participantChampionshipPick.findMany({
           where: {
-            season,
+            seasonId: season.id,
             participantId: input.participantId,
           },
           include: {

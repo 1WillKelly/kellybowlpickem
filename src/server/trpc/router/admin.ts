@@ -31,7 +31,7 @@ export const adminRouter = router({
         startDate: "asc",
       },
       where: {
-        season,
+        seasonId: season.id,
       },
       include: {
         homeTeam: true,

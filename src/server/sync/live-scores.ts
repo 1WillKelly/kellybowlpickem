@@ -1,3 +1,4 @@
+import { waitUntil } from "@vercel/functions";
 import { type FootballMatchup, type Season } from "@prisma/client";
 import {
   fetchPostseasonScoreboard,
@@ -188,8 +189,8 @@ export const syncLiveScores = async (
 
 /**
  * Called on page views: if a game is on (or about to be) and nobody has
- * fetched scores in the last minute, fetch them now. Never throws, and does
- * nothing in tests.
+ * fetched scores in the last minute, start fetching them. Returns without
+ * waiting for ESPN. Never throws, and does nothing in tests.
  */
 export const refreshLiveScoresIfStale = async (
   season: Pick<Season, "id" | "year">,
@@ -221,7 +222,14 @@ export const refreshLiveScoresIfStale = async (
       data: { scoresCheckedAt: now },
     });
     if (!claimed.count) return;
-    await syncLiveScores(season);
+    // Don't make this page view wait on ESPN: answer with what we have and
+    // finish the sync in the background (Vercel keeps the function alive for
+    // it). The next poll, a minute later at most, shows the new scores.
+    waitUntil(
+      syncLiveScores(season).catch((e) =>
+        console.error("Live score refresh failed", e)
+      )
+    );
   } catch (e) {
     console.error("Live score refresh failed", e);
   }

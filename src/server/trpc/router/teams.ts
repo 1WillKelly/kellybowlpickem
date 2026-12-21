@@ -12,7 +12,7 @@ export const teamsRouter = router({
             participant: {
               include: {
                 seasonScores: {
-                  where: { season },
+                  where: { seasonId: season.id },
                 },
               },
             },
