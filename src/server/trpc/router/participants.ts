@@ -6,7 +6,8 @@ import { type Prisma } from "@prisma/client";
 import { getPicksDeadline } from "server/picks-deadline";
 import { playoffRound } from "utils/playoff";
 import { BRACKET_SLOTS } from "utils/bracket";
-import { livePickPoints } from "utils/live";
+import { isLive, livePickPoints } from "utils/live";
+import { pickUpNext } from "utils/up-next";
 
 export const participantsRouter = router({
   participants: publicProcedure.query(async ({ ctx }) => {
@@ -76,6 +77,32 @@ export const participantsRouter = router({
           startDate: "asc",
         },
       });
+      // For the "up next" strip: games not started yet (a few hours of
+      // leeway for a kickoff ESPN hasn't flagged), soonest first.
+      const now = new Date();
+      const notStarted = await ctx.prisma.footballMatchup.findMany({
+        where: {
+          seasonId: season.id,
+          completed: false,
+          startDate: { gte: new Date(now.getTime() - 3 * 60 * 60 * 1000) },
+          OR: [{ liveState: null }, { liveState: { not: "in" } }],
+        },
+        select: {
+          id: true,
+          name: true,
+          startDate: true,
+          isChampionship: true,
+          homeTeam: { select: { name: true } },
+          awayTeam: { select: { name: true } },
+        },
+        orderBy: { startDate: "asc" },
+        take: 20,
+      });
+      const upNext = pickUpNext(
+        notStarted,
+        upcomingGames.some((g) => isLive(g)),
+        now
+      );
       const participants = await ctx.prisma.participant.findMany({
         ...whereClause,
         include: {
@@ -165,6 +192,7 @@ export const participantsRouter = router({
           })),
           picksTotal,
           upcomingGames,
+          upNext,
           picksHidden: true,
           picksDeadline: deadline.deadline,
         };
@@ -190,6 +218,7 @@ export const participantsRouter = router({
         })),
         picksTotal: undefined as number | undefined,
         upcomingGames,
+        upNext,
         picksHidden: false,
         picksDeadline: deadline.deadline,
       };
