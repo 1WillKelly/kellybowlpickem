@@ -7,6 +7,7 @@ import { useState } from "react";
 import LiveBadge from "components/LiveBadge";
 import LiveScoreStrip from "components/LiveScoreStrip";
 import Reveal from "components/motion/Reveal";
+import UpNextBar from "components/UpNextBar";
 import { isLive, livePickStatus } from "utils/live";
 
 import StandingsTable from "./StandingsTable";
@@ -21,14 +22,30 @@ const Table: React.FC<TableProps> = (props) => {
     { participantIds: props.participantIds },
     {
       // While a game is on, keep the standings live without a reload.
+      // and check back every few minutes when a kickoff is coming up.
       refetchInterval: (d) =>
-        d?.upcomingGames.some((g) => isLive(g)) ? 60_000 : false,
+        d?.upcomingGames.some((g) => isLive(g))
+          ? 60_000
+          : d?.upNext.games.length
+          ? 5 * 60_000
+          : false,
     }
   );
   const liveGames = data?.upcomingGames.filter((g) => isLive(g)) ?? [];
   const anyLive = !data?.picksHidden && liveGames.length > 0;
   const [ifScoresHold, setIfScoresHold] = useState(false);
   const projecting = anyLive && ifScoresHold;
+  const upNext = data?.upNext;
+  const showUpNext = !anyLive && !!upNext?.games.length;
+  const upNextBar = (
+    <Reveal show={showUpNext}>
+      <div className="mx-auto w-full min-w-0 max-w-[1200px] pb-4">
+        {upNext && (
+          <UpNextBar games={upNext.games} dayLabel={upNext.dayLabel} />
+        )}
+      </div>
+    </Reveal>
+  );
 
   const sortedParticipants = data?.participants
     .map((p) => {
@@ -101,6 +118,7 @@ const Table: React.FC<TableProps> = (props) => {
     );
     return (
       <>
+        {upNextBar}
         <PicksHiddenNotice deadline={data.picksDeadline} />
         <StandingsTable
           individualStandings
@@ -129,6 +147,7 @@ const Table: React.FC<TableProps> = (props) => {
 
   return (
     <>
+      {upNextBar}
       <Reveal show={anyLive}>
         <div className="mx-auto w-full min-w-0 max-w-[1200px] space-y-3 pb-4">
           <LiveScoreStrip games={liveGames} />
