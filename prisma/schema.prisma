@@ -78,6 +78,9 @@ model Season {
   // set per game). Null = the defaults in season-config.
   quarterfinalPoints          Float?
   semifinalPoints             Float?
+  // Quarterfinal points per side, keyed by the bye seed (1-4):
+  // { "1": { "bye": 29.5, "challenger": 37.5 } }. Null: the defaults.
+  quarterfinalSidePoints      Json?
   // Last time live scores were fetched, so page views share one fetch.
   scoresCheckedAt             DateTime?
   // When playoff bracket picks lock. Null = first playoff game's kickoff.

@@ -483,7 +483,13 @@ const BracketSlotCard: React.FC<{
               points={
                 bracket.points[slot]?.[team.id] ??
                 (slot.startsWith("QF")
-                  ? bracket.roundPoints.quarterfinal
+                  ? (() => {
+                      const q = bracket.roundPoints.quarterfinals.find(
+                        (x) => x.slot === slot
+                      );
+                      if (!q) return undefined;
+                      return team.id === q.byeTeamId ? q.bye : q.challenger;
+                    })()
                   : slot.startsWith("SF")
                   ? bracket.roundPoints.semifinal
                   : undefined)

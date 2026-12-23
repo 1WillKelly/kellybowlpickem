@@ -29,7 +29,11 @@ export const seasonParticipants = (seasonId: string) =>
 export const loadSimInput = async (
   season: Pick<
     Season,
-    "id" | "year" | "bracketLocksAt" | "quarterfinalPoints" | "semifinalPoints"
+    | "id"
+    | "year"
+    | "bracketLocksAt"
+    | "semifinalPoints"
+    | "quarterfinalSidePoints"
   >
 ): Promise<SimInput> => {
   const [state, matchups, people, picks, bracketRows, champions] =
@@ -122,7 +126,19 @@ export const loadSimInput = async (
     seeds: state.seeds,
     teamNames,
     slotFallbackPoints: {
-      quarterfinal: round.quarterfinal,
+      quarterfinal:
+        round.quarterfinals.reduce((a, q) => a + q.challenger, 0) /
+        Math.max(1, round.quarterfinals.length),
+      quarterfinalSides: Object.fromEntries(
+        round.quarterfinals.map((q) => [
+          q.slot,
+          {
+            byeTeamId: state.seeds[q.byeSeed],
+            bye: q.bye,
+            challenger: q.challenger,
+          },
+        ])
+      ),
       semifinal: round.semifinal,
       final: CHAMPIONSHIP_POINT_VALUE,
     },

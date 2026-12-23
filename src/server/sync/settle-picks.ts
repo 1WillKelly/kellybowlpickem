@@ -112,7 +112,7 @@ export const settlePicks = async (gameIds?: string[]) => {
   const season = await getSeason();
   const whereClause = gameIds?.length
     ? { id: { in: gameIds } }
-    : { season, completed: true };
+    : { seasonId: season.id, completed: true };
 
   const gamesToSettle = await prisma.footballMatchup.findMany({
     where: whereClause,

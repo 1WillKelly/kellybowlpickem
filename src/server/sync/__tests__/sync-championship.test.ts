@@ -34,7 +34,7 @@ describe("syncing championship", () => {
 
     const foundPick = await prisma.participantPick.findFirstOrThrow({
       where: {
-        season,
+        seasonId: season.id,
         participantId: p1.id,
       },
     });
@@ -45,7 +45,7 @@ describe("syncing championship", () => {
 
     const pickCount = await prisma.participantPick.count({
       where: {
-        season,
+        seasonId: season.id,
         participantId: p1.id,
       },
     });
