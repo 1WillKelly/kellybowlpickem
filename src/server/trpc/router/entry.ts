@@ -17,7 +17,7 @@ import {
 } from "utils/bracket";
 import { getBracketState, getParticipantBracket } from "server/sync/bracket";
 import { getPicksDeadline, isGameLocked } from "server/picks-deadline";
-import { getRoundPoints } from "server/round-points";
+import { getRoundPoints, roundPointsFor } from "server/round-points";
 import { router, publicProcedure } from "../trpc";
 
 /**
@@ -133,15 +133,23 @@ export const entryRouter = router({
         }
       }
 
-      // Points per team for bracket slots whose real game is set: an admin
-      // enters them on the real playoff games, like any bowl.
+      // Points per team for bracket slots whose real game is set. First
+      // round: entered on the real games, like any bowl. Quarterfinals and
+      // semifinals: the Bracket page settings (the games follow them).
+      const roundPoints = getRoundPoints(season);
       const slotPoints: Partial<Record<BracketSlot, Record<string, number>>> =
         {};
       for (const m of bracket.playoffMatchups) {
         if (!m.slot || m.slot === "F") continue;
         const points: Record<string, number> = {};
-        if (m.homePointValue !== null) points[m.homeTeamId] = m.homePointValue;
-        if (m.awayPointValue !== null) points[m.awayTeamId] = m.awayPointValue;
+        for (const [teamId, value] of [
+          [m.homeTeamId, m.homePointValue],
+          [m.awayTeamId, m.awayPointValue],
+        ] as const) {
+          const v =
+            roundPointsFor(roundPoints, m.slot, teamId, bracket.seeds) ?? value;
+          if (v !== null) points[teamId] = v;
+        }
         slotPoints[m.slot] = points;
       }
 
@@ -187,8 +195,16 @@ export const entryRouter = router({
           picks: bracketPicks,
           results,
           points: slotPoints,
-          // Flat points for slots whose real game isn't set yet
-          roundPoints: getRoundPoints(season),
+          // Points for slots whose real game isn't set yet
+          roundPoints: {
+            semifinal: roundPoints.semifinal,
+            quarterfinals: roundPoints.quarterfinals.map((q) => ({
+              slot: q.slot,
+              byeTeamId: bracket.seeds[q.byeSeed] ?? null,
+              bye: q.bye,
+              challenger: q.challenger,
+            })),
+          },
           eliminated: [...eliminated],
         },
       };

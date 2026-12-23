@@ -73,6 +73,13 @@ export interface SimInput {
     quarterfinal: number;
     semifinal: number;
     final: number;
+    /** Per-side quarterfinal points: the bye team vs the other side. */
+    quarterfinalSides?: Partial<
+      Record<
+        BracketSlot,
+        { byeTeamId?: string; bye: number; challenger: number }
+      >
+    >;
   };
   participants: SimParticipant[];
 }
@@ -237,6 +244,10 @@ export const simulate = (
       if (v) return v;
     }
     const round = BRACKET.find((b) => b.slot === slot)?.round;
+    const sides = input.slotFallbackPoints.quarterfinalSides?.[slot];
+    if (round === "quarterfinal" && sides) {
+      return team === sides.byeTeamId ? sides.bye : sides.challenger;
+    }
     return round === "quarterfinal"
       ? input.slotFallbackPoints.quarterfinal
       : round === "semifinal"

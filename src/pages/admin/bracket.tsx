@@ -5,7 +5,11 @@ import TeamLogo from "components/TeamLogo";
 import { formatDeadlinePT, formatTime } from "components/date-time";
 import { trpc, type RouterOutputs } from "utils/trpc";
 import { BRACKET } from "utils/bracket";
-import { CHAMPIONSHIP_POINT_VALUE } from "server/constants/point-constants";
+import {
+  CHAMPIONSHIP_POINT_VALUE,
+  DEFAULT_SEMIFINAL_POINTS,
+  quarterfinalDefaults,
+} from "server/constants/point-constants";
 
 type TeamOption = RouterOutputs["adminBracket"]["teamOptions"]["teams"][number];
 
@@ -468,10 +472,12 @@ const LockEditor: React.FC = () => {
   );
 };
 
+type QfDraft = { byeSeed: number; bye: string; challenger: string };
+
 const RoundPointsEditor: React.FC = () => {
   const utils = trpc.useContext();
   const { data: state } = trpc.adminBracket.state.useQuery();
-  const [qf, setQf] = useState("");
+  const [qfs, setQfs] = useState<QfDraft[]>([]);
   const [sf, setSf] = useState("");
   const [message, setMessage] = useState<string>();
   const save = trpc.adminBracket.setRoundPoints.useMutation({
@@ -490,44 +496,96 @@ const RoundPointsEditor: React.FC = () => {
 
   useEffect(() => {
     if (state) {
-      setQf(String(state.roundPoints.quarterfinal));
+      setQfs(
+        [...state.roundPoints.quarterfinals]
+          .sort((a, b) => a.byeSeed - b.byeSeed)
+          .map((q) => ({
+            byeSeed: q.byeSeed,
+            bye: String(q.bye),
+            challenger: String(q.challenger),
+          }))
+      );
       setSf(String(state.roundPoints.semifinal));
     }
   }, [state]);
 
   if (!state) return null;
-  const qfNum = Number(qf);
-  const sfNum = Number(sf);
-  const valid =
-    qf !== "" && sf !== "" && Number.isFinite(qfNum) && Number.isFinite(sfNum);
-  const changed =
-    qfNum !== state.roundPoints.quarterfinal ||
-    sfNum !== state.roundPoints.semifinal;
+  const seedName = (seed: number) =>
+    state.seeds.find((t) => t.seed === seed)?.name ?? `${seed} seed`;
+  // The first-round game feeding each quarterfinal: 1 plays 8/9, and so on.
+  const challengerSeeds = (byeSeed: number) => {
+    const qf = BRACKET.find(
+      (d) =>
+        d.round === "quarterfinal" &&
+        "seed" in d.sources[0] &&
+        d.sources[0].seed === byeSeed
+    );
+    const fr =
+      qf && "winnerOf" in qf.sources[1] ? qf.sources[1].winnerOf : null;
+    const frDef = BRACKET.find((d) => d.slot === fr);
+    return (frDef?.sources ?? []).flatMap((src) =>
+      "seed" in src ? [src.seed] : []
+    );
+  };
 
-  const field = (
-    label: string,
+  const toNum = (v: string) => (v.trim() === "" ? NaN : Number(v));
+  const sfNum = toNum(sf);
+  const parsed = qfs.map((q) => ({
+    byeSeed: q.byeSeed,
+    bye: toNum(q.bye),
+    challenger: toNum(q.challenger),
+  }));
+  const valid =
+    Number.isFinite(sfNum) &&
+    sfNum >= 0 &&
+    parsed.length === 4 &&
+    parsed.every(
+      (q) =>
+        Number.isFinite(q.bye) &&
+        Number.isFinite(q.challenger) &&
+        q.bye >= 0 &&
+        q.challenger >= 0
+    );
+  const changed =
+    sfNum !== state.roundPoints.semifinal ||
+    parsed.some((q) => {
+      const saved = state.roundPoints.quarterfinals.find(
+        (x) => x.byeSeed === q.byeSeed
+      );
+      return !saved || q.bye !== saved.bye || q.challenger !== saved.challenger;
+    });
+
+  const input = (
     value: string,
-    onChange: (v: string) => void
+    onChange: (v: string) => void,
+    label: string
   ) => (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium">{label}</span>
-      <span className="flex items-center gap-2">
-        <input
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step={0.5}
-          value={value}
-          onChange={(e) => {
-            onChange(e.target.value);
-            setMessage(undefined);
-          }}
-          className="w-24 rounded-lg border border-line px-3 py-2 tabular-nums"
-        />
-        <span className="text-muted">pts per correct pick</span>
-      </span>
-    </label>
+    <input
+      type="number"
+      inputMode="decimal"
+      min={0}
+      step={0.5}
+      aria-label={label}
+      value={value}
+      onChange={(e) => {
+        onChange(e.target.value);
+        setMessage(undefined);
+      }}
+      className="w-20 rounded-lg border border-line px-2.5 py-2 text-right tabular-nums"
+    />
   );
+  const setQf = (i: number, key: "bye" | "challenger", v: string) =>
+    setQfs((all) => all.map((q, j) => (j === i ? { ...q, [key]: v } : q)));
+  const useDefaults = () => {
+    setQfs((all) =>
+      all.map((q) => {
+        const d = quarterfinalDefaults(q.byeSeed);
+        return { ...q, bye: String(d.bye), challenger: String(d.challenger) };
+      })
+    );
+    setSf(String(DEFAULT_SEMIFINAL_POINTS));
+    setMessage(undefined);
+  };
 
   return (
     <Card
@@ -540,18 +598,83 @@ const RoundPointsEditor: React.FC = () => {
         <dt className="text-muted">Champion</dt>
         <dd>{CHAMPIONSHIP_POINT_VALUE} pts</dd>
       </dl>
-      <div className="mt-4 flex flex-wrap gap-4">
-        {field("Quarterfinals", qf, setQf)}
-        {field("Semifinals", sf, setSf)}
+
+      <h3 className="mt-5 text-sm font-semibold">Quarterfinals</h3>
+      <p className="text-sm text-muted">
+        Points for picking each side to win. The team with the bye usually gets
+        fewer.
+      </p>
+      <div className="mt-2 grid gap-2 min-[601px]:grid-cols-2">
+        {qfs.map((q, i) => {
+          const [a, b] = challengerSeeds(q.byeSeed);
+          return (
+            <div
+              key={q.byeSeed}
+              className="rounded-xl border border-line p-3 text-sm"
+            >
+              <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
+                {q.byeSeed} seed&apos;s quarterfinal
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate">
+                  <span className="text-muted">{q.byeSeed}</span>{" "}
+                  {seedName(q.byeSeed)}{" "}
+                  <span className="text-muted">(bye)</span>
+                </span>
+                {input(
+                  q.bye,
+                  (v) => setQf(i, "bye", v),
+                  `${seedName(q.byeSeed)} points`
+                )}
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate">
+                  {a && b ? (
+                    <>
+                      {seedName(a)} / {seedName(b)}{" "}
+                      <span className="text-muted">winner</span>
+                    </>
+                  ) : (
+                    "First-round winner"
+                  )}
+                </span>
+                {input(
+                  q.challenger,
+                  (v) => setQf(i, "challenger", v),
+                  `First-round winner points vs ${seedName(q.byeSeed)}`
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+
+      <h3 className="mt-5 text-sm font-semibold">Semifinals</h3>
+      <label className="mt-1 flex items-center gap-2 text-sm">
+        {input(sf, setSf, "Semifinal points")}
+        <span className="text-muted">pts per correct pick, either team</span>
+      </label>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
           disabled={!valid || !changed || save.isLoading}
-          onClick={() => save.mutate({ quarterfinal: qfNum, semifinal: sfNum })}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+          onClick={() =>
+            save.mutate({
+              quarterfinals: parsed,
+              semifinal: sfNum,
+            })
+          }
+          className="min-h-[44px] rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
         >
           {save.isLoading ? "Saving..." : "Save points"}
+        </button>
+        <button
+          type="button"
+          onClick={useDefaults}
+          className="min-h-[44px] rounded-lg px-3 py-2 text-sm font-medium text-primary"
+        >
+          Use defaults
         </button>
         {message ? (
           <span className="text-sm text-muted">{message}</span>
