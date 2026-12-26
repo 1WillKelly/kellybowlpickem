@@ -55,9 +55,11 @@ const GameList: React.FC<{ title?: string; games: BoardGame[] }> = ({
                 game={g}
                 scores={status === "final" || status === "live"}
               />
-              <span className="mt-0.5 block truncate text-xs text-muted">
-                {gameName(g)}
-                {channel && ` · ${channel}`}
+              <span className="mt-0.5 flex text-xs text-muted">
+                <span className="truncate">{gameName(g)}</span>
+                {channel && (
+                  <span className="shrink-0 whitespace-pre"> · {channel}</span>
+                )}
               </span>
             </span>
             <span className="shrink-0 whitespace-nowrap text-right text-xs tabular-nums">

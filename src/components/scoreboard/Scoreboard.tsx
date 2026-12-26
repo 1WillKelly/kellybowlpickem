@@ -1,6 +1,6 @@
 import React, { useId, useState } from "react";
 import Reveal from "components/motion/Reveal";
-import { gameCount, gameStatus, type Schedule } from "utils/schedule";
+import { daySummary, gameStatus, type Schedule } from "utils/schedule";
 import GameList from "./GameList";
 import { type HoldProps, HoldSwitch } from "./Hold";
 import LiveScores from "./LiveScores";
@@ -12,29 +12,6 @@ interface ScoreboardProps {
   /** "If scores hold", while there are live scores to hold. */
   hold?: HoldProps;
 }
-
-/** The drawer's one line: how the day is going. */
-export const daySummary = ({ today, next }: Schedule<BoardGame>): string => {
-  const count = (s: string) => today.filter((g) => gameStatus(g) === s).length;
-  const final = count("final");
-  const live = count("live");
-  const left = count("upcoming");
-  const total = final + live + left;
-  const nextLine = next && `${next.label}: ${gameCount(next.games.length)}`;
-  if (!total) return next ? `See all ${gameCount(next.games.length)}` : "";
-  if (!live && !left) {
-    const done =
-      total === 1 ? "Today's game is final" : `All ${total} games final today`;
-    return nextLine ? `${done} · ${nextLine}` : done;
-  }
-  return [
-    `${gameCount(total)} today`,
-    final && `${final} final`,
-    left && `${left} left`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-};
 
 /**
  * What's on: live scores (or what's next) on a white card, with a gray
@@ -70,7 +47,7 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ schedule, hold }) => {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-[44px] w-full items-center gap-2 rounded-b-2xl px-4 text-left text-[13px] text-muted"
+        className="flex min-h-[44px] w-full items-center gap-2 rounded-b-2xl px-4 text-left text-[13px] text-muted max-[359px]:px-3 max-[359px]:text-xs"
       >
         <span className="min-w-0 flex-1 truncate tabular-nums">{summary}</span>
         <svg
