@@ -86,6 +86,35 @@ export interface Mood {
 
 export const gameCount = (n: number) => `${n} ${n === 1 ? "game" : "games"}`;
 
+/** How the day is going, in one line, for the schedule drawer. */
+export const daySummary = <G extends ScheduleGame>({
+  today,
+  next,
+}: Schedule<G>): string => {
+  const count = (s: GameStatus) =>
+    today.filter((g) => gameStatus(g) === s).length;
+  const final = count("final");
+  const live = count("live");
+  const upcoming = count("upcoming");
+  const total = final + live + upcoming;
+  const nextLine = next && `${next.label}: ${gameCount(next.games.length)}`;
+  if (!total) return next ? `See all ${gameCount(next.games.length)}` : "";
+  if (final === total) {
+    const done =
+      total === 1 ? "Today's game is final" : `All ${total} games final today`;
+    return nextLine ? `${done} · ${nextLine}` : done;
+  }
+  const parts = [
+    final && `${final} final`,
+    live && `${live} live`,
+    upcoming && `${upcoming} upcoming`,
+  ].filter(Boolean);
+  // All in the same state: the count alone says it.
+  return [`${gameCount(total)} today`, ...(parts.length > 1 ? parts : [])].join(
+    " · "
+  );
+};
+
 /**
  * An emoji (and maybe a tag) for what's coming, most special first: the
  * title game, the playoffs, the holidays, a big slate, or a regular day.

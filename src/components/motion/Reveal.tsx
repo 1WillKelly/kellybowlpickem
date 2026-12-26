@@ -49,7 +49,9 @@ const Reveal: React.FC<{
         if (e.target === e.currentTarget && open) setSettled(true);
       }}
     >
-      <div className={`min-h-0 ${settled ? "" : "overflow-hidden"}`}>
+      {/* min-w-0: once it stops clipping, long names must still truncate
+          instead of stretching the content past the edge. */}
+      <div className={`min-h-0 min-w-0 ${settled ? "" : "overflow-hidden"}`}>
         <div className={className}>{show ? children : last.current}</div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import {
   buildSchedule,
+  daySummary,
   gameStatus,
   kickoffPT,
   type ScheduleGame,
@@ -63,6 +64,34 @@ describe("the day's schedule", () => {
     expect(gameStatus(game(at, final))).toBe("final");
     // ESPN closed it without a result: canceled or postponed
     expect(gameStatus(game(at, { liveState: "post" }))).toBe("off");
+  });
+
+  test("the day in one line", () => {
+    const at = "2026-12-23T20:00:00Z";
+    const many = (n: number, over: Partial<ScheduleGame> = {}) =>
+      Array.from({ length: n }, () => game(at, over));
+    const line = (
+      today: ScheduleGame[],
+      next: { label: string; games: ScheduleGame[] } | null = null
+    ) => daySummary({ today, next });
+    // Live games are their own count, never part of what's upcoming
+    expect(line([...many(1, live), ...many(4)])).toBe(
+      "5 games today · 1 live · 4 upcoming"
+    );
+    expect(line([...many(2, final), ...many(1, live), ...many(5)])).toBe(
+      "8 games today · 2 final · 1 live · 5 upcoming"
+    );
+    expect(line([...many(2, final), ...many(1)])).toBe(
+      "3 games today · 2 final · 1 upcoming"
+    );
+    expect(line(many(3))).toBe("3 games today");
+    expect(line(many(1, live))).toBe("1 game today");
+    const tomorrow = { label: "Tomorrow", games: many(3) };
+    expect(line(many(2, final), tomorrow)).toBe(
+      "All 2 games final today · Tomorrow: 3 games"
+    );
+    expect(line(many(1, final))).toBe("Today's game is final");
+    expect(line([], tomorrow)).toBe("See all 3 games");
   });
 
   test("times are Pacific", () => {
