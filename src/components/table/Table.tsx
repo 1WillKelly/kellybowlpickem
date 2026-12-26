@@ -7,9 +7,8 @@ import { useState } from "react";
 import LiveBadge from "components/LiveBadge";
 import Reveal from "components/motion/Reveal";
 import Scoreboard from "components/scoreboard/Scoreboard";
-import { SwitchTrack } from "components/scoreboard/HoldSwitch";
+import { HoldNotice } from "components/scoreboard/Hold";
 import { isLive, livePickStatus } from "utils/live";
-import { useRouter } from "next/router";
 
 import StandingsTable from "./StandingsTable";
 import PicksHiddenNotice from "components/PicksHiddenNotice";
@@ -37,9 +36,6 @@ const Table: React.FC<TableProps> = (props) => {
     !data?.picksHidden && !!schedule?.today.some((g) => isLive(g));
   const [ifScoresHold, setIfScoresHold] = useState(false);
   const projecting = anyLive && ifScoresHold;
-  // PROTOTYPE: ?hold=header puts "If scores hold" in the Score heading;
-  // otherwise it's in the schedule drawer. Drop the one we don't keep.
-  const holdInHeader = useRouter().query.hold === "header";
   const scoreboard = (
     <Reveal show={!!schedule && (schedule.today.length > 0 || !!schedule.next)}>
       <div className="mx-auto w-full min-w-0 max-w-[1200px] pb-4">
@@ -47,7 +43,7 @@ const Table: React.FC<TableProps> = (props) => {
           <Scoreboard
             schedule={schedule}
             hold={
-              anyLive && !holdInHeader
+              anyLive
                 ? { on: ifScoresHold, onChange: setIfScoresHold }
                 : undefined
             }
@@ -158,6 +154,11 @@ const Table: React.FC<TableProps> = (props) => {
   return (
     <>
       {scoreboard}
+      <Reveal show={projecting}>
+        <div className="mx-auto w-full min-w-0 max-w-[1200px] pb-4">
+          <HoldNotice onClose={() => setIfScoresHold(false)} />
+        </div>
+      </Reveal>
       <StandingsTable
         individualStandings
         loading={isLoading}
@@ -165,29 +166,7 @@ const Table: React.FC<TableProps> = (props) => {
         getKey={(p) => p.id}
         columnNames={() => [
           "Name",
-          anyLive && holdInHeader ? (
-            <button
-              key="score"
-              type="button"
-              role="switch"
-              aria-checked={ifScoresHold}
-              title="Rank everyone as if live games ended now"
-              onClick={() => setIfScoresHold((v) => !v)}
-              className="relative block text-left leading-tight after:absolute after:-inset-2 after:content-['']"
-            >
-              Score
-              <span
-                className={`mt-0.5 flex items-center gap-1.5 text-xs font-normal ${
-                  ifScoresHold ? "text-primary" : ""
-                }`}
-              >
-                <SwitchTrack on={ifScoresHold} small />
-                If scores hold
-              </span>
-            </button>
-          ) : (
-            "Score"
-          ),
+          "Score",
           "Potential",
           ...(data?.upcomingGames.map((g) =>
             isLive(g) ? (

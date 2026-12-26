@@ -2,15 +2,15 @@ import React, { useId, useState } from "react";
 import Reveal from "components/motion/Reveal";
 import { gameCount, gameStatus, type Schedule } from "utils/schedule";
 import GameList from "./GameList";
-import { HoldRow } from "./HoldSwitch";
+import { type HoldProps, HoldSwitch } from "./Hold";
 import LiveScores from "./LiveScores";
 import { type BoardGame } from "./types";
 import UpNext from "./UpNext";
 
 interface ScoreboardProps {
   schedule: Schedule<BoardGame>;
-  /** "If scores hold", when the drawer is where it's switched on. */
-  hold?: { on: boolean; onChange: (on: boolean) => void };
+  /** "If scores hold", while there are live scores to hold. */
+  hold?: HoldProps;
 }
 
 /** The drawer's one line: how the day is going. */
@@ -49,7 +49,6 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ schedule, hold }) => {
   const left = today.filter((g) => gameStatus(g) === "upcoming");
   const dayOver = !live.length && !left.length;
   const summary = daySummary(schedule);
-  const showPill = !!hold?.on && !open;
 
   return (
     <div className="mx-3 rounded-2xl bg-gray-100 min-[601px]:mx-0">
@@ -66,55 +65,35 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ schedule, hold }) => {
           </p>
         )}
       </div>
-      <div className="relative">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((v) => !v)}
-          className="flex min-h-[44px] w-full items-center gap-2 rounded-b-2xl px-4 text-left text-[13px] text-muted"
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-[44px] w-full items-center gap-2 rounded-b-2xl px-4 text-left text-[13px] text-muted"
+      >
+        <span className="min-w-0 flex-1 truncate tabular-nums">{summary}</span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          className={`h-4 w-4 shrink-0 transition-transform duration-300 ${
+            open ? "rotate-180" : ""
+          }`}
         >
-          <span
-            className={`min-w-0 flex-1 truncate tabular-nums ${
-              showPill ? "pr-24" : ""
-            }`}
-          >
-            {summary}
-          </span>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className={`h-4 w-4 shrink-0 transition-transform duration-300 ${
-              open ? "rotate-180" : ""
-            }`}
-          >
-            <path
-              d="M5 8l5 5 5-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        {showPill && (
-          // On means the standings aren't the real ones: say so with the
-          // drawer shut (open, the switch shows it), and let one tap undo it.
-          <button
-            type="button"
-            onClick={() => hold?.onChange(false)}
-            className="absolute right-10 top-1/2 -translate-y-1/2 rounded-full bg-primary px-2.5 py-1 text-xs font-medium text-white after:absolute after:-inset-2 after:content-['']"
-          >
-            Projected <span aria-hidden>✕</span>
-            <span className="sr-only">, show the real standings</span>
-          </button>
-        )}
-      </div>
+          <path
+            d="M5 8l5 5 5-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
       <div id={panelId}>
         <Reveal show={open}>
           <div className="space-y-3 px-4 pb-3">
-            {hold && <HoldRow {...hold} />}
+            {hold && <HoldSwitch {...hold} />}
             {dayOver && next && (
               <GameList
                 title={today.length ? next.label : undefined}
