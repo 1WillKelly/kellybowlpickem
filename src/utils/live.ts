@@ -9,7 +9,9 @@ export interface LiveMatchup {
   awayPointValue: number | null;
 }
 
-export const isLive = (m: LiveMatchup): boolean =>
+export const isLive = (
+  m: Pick<LiveMatchup, "liveState" | "completed" | "homeScore" | "awayScore">
+): boolean =>
   !m.completed &&
   m.liveState === "in" &&
   m.homeScore !== null &&
