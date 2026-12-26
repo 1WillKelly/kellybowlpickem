@@ -1,4 +1,5 @@
 import React from "react";
+import LiveTag from "components/LiveTag";
 
 export interface HoldProps {
   on: boolean;
@@ -37,16 +38,18 @@ export const HoldSwitch: React.FC<HoldProps> = ({ on, onChange }) => (
 
 /**
  * Status bar between the scoreboard and the table while the switch is on:
- * these aren't the real standings, and the X brings those back.
+ * these aren't the real standings, and the X brings those back. Its tag is
+ * the one on every score that includes live points.
  */
 export const HoldNotice: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   <div
     role="status"
-    className="mx-3 flex items-center rounded-2xl bg-primary pl-4 text-[13px] leading-snug text-white shadow-card min-[601px]:mx-0"
+    className="mx-3 flex items-center gap-2.5 rounded-2xl border border-line bg-white pl-4 text-[13px] leading-snug text-muted min-[601px]:mx-0"
   >
+    <LiveTag />
     <p className="min-w-0 flex-1 py-2.5">
-      <span className="font-semibold">Projected standings</span> as if live
-      games ended now
+      <span className="font-semibold text-ink">Projected standings</span> if
+      these scores hold
     </p>
     <button
       type="button"

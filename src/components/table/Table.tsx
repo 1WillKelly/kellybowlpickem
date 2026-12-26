@@ -5,6 +5,7 @@ import Link from "next/link";
 import { trpc } from "utils/trpc";
 import { useState } from "react";
 import LiveBadge from "components/LiveBadge";
+import LiveTag from "components/LiveTag";
 import Reveal from "components/motion/Reveal";
 import Scoreboard from "components/scoreboard/Scoreboard";
 import { HoldNotice } from "components/scoreboard/Hold";
@@ -197,14 +198,21 @@ const Table: React.FC<TableProps> = (props) => {
               {projecting
                 ? (participant.points ?? 0) + participant.livePoints
                 : participant.points}
-              {anyLive && participant.livePoints > 0 && (
-                <span
-                  className="ml-1 text-xs font-medium text-correct"
-                  title="Points from games they're winning right now"
-                >
-                  {projecting ? "live" : `+${participant.livePoints}`}
-                </span>
-              )}
+              {anyLive &&
+                participant.livePoints > 0 &&
+                (projecting ? (
+                  <LiveTag
+                    className="ml-1.5"
+                    title={`Includes ${participant.livePoints} from games they're winning right now`}
+                  />
+                ) : (
+                  <span
+                    className="ml-1 text-xs font-medium text-correct"
+                    title="Points from games they're winning right now"
+                  >
+                    +{participant.livePoints}
+                  </span>
+                ))}
             </div>
             {participant.completedPicks.length > 2 && (
               <StreakDots picks={participant.completedPicks} />
