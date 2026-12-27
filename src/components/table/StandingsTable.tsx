@@ -15,6 +15,8 @@ interface StandingsTableProps<TData> {
   individualStandings?: boolean;
   /** Show 1, 2, 3... (off when the list isn't a ranking). */
   showRank?: boolean;
+  /** Each row's place, when it isn't just its position in this list. */
+  getRank?: (item: TData) => React.ReactNode;
 }
 
 const useIsoLayoutEffect =
@@ -169,7 +171,11 @@ const StandingsTable = <TData,>(props: StandingsTableProps<TData>) => {
                         styles["rank"],
                       ].join(" ")}
                     >
-                      {props.showRank === false ? "" : idx + 1}
+                      {props.showRank === false
+                        ? ""
+                        : props.getRank
+                        ? props.getRank(item)
+                        : idx + 1}
                     </td>
                     {props.renderItem(item).map((cell, cellIdx) => (
                       <td
