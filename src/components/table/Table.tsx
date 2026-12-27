@@ -10,12 +10,15 @@ import Reveal from "components/motion/Reveal";
 import Scoreboard from "components/scoreboard/Scoreboard";
 import { HoldNotice } from "components/scoreboard/Hold";
 import { isLive, livePickStatus } from "utils/live";
+import { compareStandings } from "utils/standings";
 
 import StandingsTable from "./StandingsTable";
 import PicksHiddenNotice from "components/PicksHiddenNotice";
 
 interface TableProps {
   participantIds?: string[];
+  /** Number the rows by place in the full standings, as if it were filtered. */
+  showOverallRank?: boolean;
 }
 
 const Table: React.FC<TableProps> = (props) => {
@@ -93,6 +96,7 @@ const Table: React.FC<TableProps> = (props) => {
           upcomingPicks,
           completedPicks: p.completedPicks,
           livePoints: p.livePoints,
+          overallRank: p.overallRank,
         };
       }
 
@@ -106,17 +110,10 @@ const Table: React.FC<TableProps> = (props) => {
         upcomingPicks,
         completedPicks: p.completedPicks,
         livePoints: p.livePoints,
+        overallRank: p.overallRank,
       };
     })
-    .sort((a, b) => {
-      const extra = (x: typeof a) => (projecting ? x.livePoints : 0);
-      const overallScore =
-        (b.points ?? 0) + extra(b) - ((a.points ?? 0) + extra(a));
-      if (overallScore !== 0) {
-        return overallScore;
-      }
-      return (b.possibleTotal ?? 0) - (a.possibleTotal ?? 0);
-    });
+    .sort(compareStandings(projecting));
 
   if (data?.picksHidden) {
     const total = data.picksTotal ?? 0;
@@ -165,6 +162,11 @@ const Table: React.FC<TableProps> = (props) => {
         loading={isLoading}
         items={sortedParticipants}
         getKey={(p) => p.id}
+        getRank={
+          props.showOverallRank
+            ? (p) => p.overallRank?.[projecting ? "projected" : "now"] ?? "–"
+            : undefined
+        }
         columnNames={() => [
           "Name",
           "Score",
@@ -195,9 +197,13 @@ const Table: React.FC<TableProps> = (props) => {
             className="flex items-center justify-between gap-3"
           >
             <div>
-              {projecting
-                ? (participant.points ?? 0) + participant.livePoints
-                : participant.points}
+              {props.showOverallRank && !participant.overallRank ? (
+                <span className="text-muted">Didn&apos;t enter</span>
+              ) : projecting ? (
+                (participant.points ?? 0) + participant.livePoints
+              ) : (
+                participant.points
+              )}
               {anyLive &&
                 participant.livePoints > 0 &&
                 (projecting ? (

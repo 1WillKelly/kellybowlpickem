@@ -56,7 +56,9 @@ const Nav: React.FC = () => {
               <Link
                 href={url}
                 className={` ${styles["nav-item"]} ${
-                  pathname === url ? styles.active : styles.inactive
+                  pathname === url || pathname.startsWith(`${url}/`)
+                    ? styles.active
+                    : styles.inactive
                 }`}
               >
                 {picksClosed && closedTitle ? closedTitle : title}

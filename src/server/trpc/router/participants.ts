@@ -8,6 +8,66 @@ import { playoffRound } from "utils/playoff";
 import { BRACKET_SLOTS } from "utils/bracket";
 import { livePickPoints } from "utils/live";
 import { buildSchedule } from "utils/schedule";
+import { type OverallRank, overallRanks } from "utils/standings";
+import { type PrismaClient } from "@prisma/client";
+
+/** Anyone with a pick this season, so past seasons' players don't count. */
+const playingIn = (seasonId: string): Prisma.ParticipantWhereInput => ({
+  OR: [
+    { picks: { some: { matchup: { seasonId } } } },
+    { bracketPicks: { some: { seasonId } } },
+    { championshipPick: { some: { seasonId } } },
+  ],
+});
+
+/** Places in the full standings, for a page that lists only some players. */
+const loadOverallRanks = async (
+  prisma: PrismaClient,
+  seasonId: string
+): Promise<Map<string, OverallRank>> => {
+  const players = await prisma.participant.findMany({
+    where: playingIn(seasonId),
+    select: {
+      id: true,
+      name: true,
+      seasonScores: {
+        where: { seasonId },
+        select: { points: true, possiblePoints: true },
+      },
+      // Only games in progress can add live points
+      picks: {
+        where: { seasonId, settled: false, matchup: { liveState: "in" } },
+        select: {
+          teamId: true,
+          matchup: {
+            select: {
+              homeTeamId: true,
+              awayTeamId: true,
+              homePointValue: true,
+              awayPointValue: true,
+              liveState: true,
+              completed: true,
+              homeScore: true,
+              awayScore: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  return overallRanks(
+    players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      points: p.seasonScores[0]?.points,
+      possibleTotal: p.seasonScores[0]?.possiblePoints,
+      livePoints: p.picks.reduce(
+        (sum, pick) => sum + livePickPoints(pick.teamId, pick.matchup),
+        0
+      ),
+    }))
+  );
+};
 
 export const participantsRouter = router({
   participants: publicProcedure.query(async ({ ctx }) => {
@@ -37,9 +97,8 @@ export const participantsRouter = router({
     .query(async ({ input, ctx }) => {
       const season = await getSeason();
       await refreshLiveScoresIfStale(season);
-      // A named list (a standings group) shows everyone on it. The main
-      // standings show only people playing this season: anyone with a pick
-      // in it, so past seasons' players don't clutter the list.
+      // A named list (a team or standings group) shows everyone on it. The
+      // main standings show only people playing this season.
       const whereClause: { where: Prisma.ParticipantWhereInput } =
         input.participantIds
           ? {
@@ -49,15 +108,7 @@ export const participantsRouter = router({
                 },
               },
             }
-          : {
-              where: {
-                OR: [
-                  { picks: { some: { matchup: { seasonId: season.id } } } },
-                  { bracketPicks: { some: { seasonId: season.id } } },
-                  { championshipPick: { some: { seasonId: season.id } } },
-                ],
-              },
-            };
+          : { where: playingIn(season.id) };
 
       const upcomingGames = await ctx.prisma.footballMatchup.findMany({
         where: {
@@ -187,6 +238,7 @@ export const participantsRouter = router({
             upcomingPicks: [] as typeof p.picks,
             completedPicks: [] as typeof p.picks,
             livePoints: 0,
+            overallRank: undefined as OverallRank | undefined,
             picksMade:
               p.picks.filter((pick) => bowlIds.has(pick.matchupId)).length +
               (bracketByParticipant.get(p.id) ?? 0) +
@@ -199,6 +251,9 @@ export const participantsRouter = router({
           picksDeadline: deadline.deadline,
         };
       }
+      const ranks = input.participantIds
+        ? await loadOverallRanks(ctx.prisma, season.id)
+        : null;
       return {
         // Strip out email so we don't leak it to the frontend
         participants: participants.map((p) => ({
@@ -209,6 +264,9 @@ export const participantsRouter = router({
           ),
           completedPicks: p.picks.filter((pick) => pick.settled),
           picksMade: undefined as number | undefined,
+          // Only for a named list; the main standings are already in order.
+          // Missing for someone who isn't playing this season.
+          overallRank: ranks?.get(p.id),
           // Points from games in progress if they ended now ("if scores hold")
           livePoints: p.picks.reduce(
             (sum, pick) =>
